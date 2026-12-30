@@ -21,6 +21,8 @@ import RealityKit
         var center = SIMD2<Double>.zero
         /// Pixels from top to bottom, which decides how strongly the mesh's lines are drawn.
         var pixels = 1000
+        /// How much the object that was picked out lights up, from 0 to 1.
+        var glint = 0.0
     }
 
     nonisolated static let format = MTLPixelFormat.bgra8Unorm_srgb
@@ -60,11 +62,11 @@ import RealityKit
         let layer = figure?.layers[look.layer] == nil ? .full : look.layer
         for (which, entity) in figure?.layers ?? [:] where entity.isEnabled != (which == layer) { entity.isEnabled = which == layer }
         if layer == .wireframe { figure?.setLines(lineStrength(look)) }
+        figure?.lightUp(look.glint)
 
         // The camera is at the origin and looks away from the viewer.
-        let turn = simd_quatf(angle: Float(look.orbit.turn * -.pi / 180), axis: SIMD3(0, 1, 0))
-        let tilt = simd_quatf(angle: Float(look.orbit.tilt * .pi / 180), axis: SIMD3(1, 0, 0))
-        table.orientation = tilt * turn
+        let way = Self.rotation(look.orbit)
+        table.orientation = simd_quatf(vector: SIMD4<Float>(way.vector))
         table.position = SIMD3(Float(look.center.x), Float(look.center.y), Float(-Framing.distance))
         camera.camera.fieldOfViewInDegrees = Float(2 * atan(look.halfHeight / Framing.distance) * 180 / .pi)
 
@@ -81,12 +83,23 @@ import RealityKit
                                      onComplete: completed.map { done in { @Sendable _ in done() } })
     }
 
+    static func rotation(_ orbit: Orbit) -> simd_quatd {
+        simd_quatd(angle: orbit.tilt * .pi / 180, axis: SIMD3(1, 0, 0)) * simd_quatd(angle: -orbit.turn * .pi / 180, axis: SIMD3(0, 1, 0))
+    }
+
+    /// The object drawn at a place in the picture, counted from its middle in heights of it, to the right and up.
+    func object(at place: SIMD2<Double>, in look: Look, _ showing: Showing) -> Int? {
+        let back = Self.rotation(look.orbit).inverse, table = SIMD3(look.center.x, look.center.y, -Framing.distance)
+        let spot = SIMD3(place.x * 2 * look.halfHeight, place.y * 2 * look.halfHeight, -Framing.distance)
+        return figure?.object(from: back.act(-table), along: back.act(spot), showing)
+    }
+
     /// Lines a few pixels apart are drawn in full, and ones that would touch are mixed into the surface.
     private func lineStrength(_ look: Look) -> Float {
-        guard let figure, figure.facts.triangles > 0 else { return 1 }
+        guard let figure, figure.drawn.triangles > 0 else { return 1 }
         // About half of its triangles are in front, spread over about half of the box around it.
-        let height = Double(look.pixels) / (2 * look.halfHeight), area = max(0.01, figure.extent.x * figure.extent.y / 2) * height * height
-        let side = (area * 2 / Double(figure.facts.triangles) * 2).squareRoot()
+        let height = Double(look.pixels) / (2 * look.halfHeight), area = max(0.01, figure.fit.extent.x * figure.fit.extent.y / 2) * height * height
+        let side = (area * 2 / Double(figure.drawn.triangles) * 2).squareRoot()
         return Float(min(1, max(0.22, side / 7)))
     }
 
@@ -111,7 +124,7 @@ import RealityKit
 
     /// The finished look from where a model is first shown, filling the picture: a stand-in for it in a grid or a list.
     func portrait(width: Int, height: Int) async throws -> CGImage {
-        let framing = Framing(extent: figure?.extent ?? SIMD3(1, 1, 1), width: Double(width), height: Double(height)), (half, center) = framing.shot(.start)
+        let framing = Framing(extent: figure?.fit.extent ?? SIMD3(1, 1, 1), width: Double(width), height: Double(height)), (half, center) = framing.shot(.start)
         return try await picture(.init(halfHeight: half, center: center), width: width, height: height)
     }
 

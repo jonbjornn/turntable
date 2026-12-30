@@ -142,6 +142,63 @@ import simd
         XCTAssertLessThanOrEqual(apart(both, Pixel(shown(0.251), shown(0.0502), shown(0.01), 255)), 5)
     }
 
+    func testObjectsGoInEveryLayer() async throws {
+        // Two squares of one material side by side, 0.4 and 0.4 of the width, with a gap between them.
+        let nodes: [[String: Any]] = [["mesh": 0, "name": "Left", "translation": [-0.75, 0, 0]], ["mesh": 1, "name": "Right", "translation": [0.75, 0, 0]]]
+        let stage = try await opened(GLB(parts: [.square(), .square()], materials: [["pbrMetallicRoughness": ["baseColorFactor": [0.8, 0.1, 0.1, 1]]]], nodes: nodes).data()), figure = try XCTUnwrap(stage.figure)
+        XCTAssertEqual(figure.facts.objects.map(\.name), ["Left", "Right"])
+        let gray = UInt8(Backdrop.gray.shade * 255 + 0.5), backdrop = Pixel(gray, gray, gray, 255)
+        /// Whether each of them is there.
+        func seen(_ layer: Layer) async throws -> [Bool] {
+            let pixels = Paint.pixels(try await stage.picture(filled(layer), width: 64, height: 64))
+            return [13, 51].map { x in (28..<37).contains { y in apart(pixels[y * 64 + x], backdrop) > 6 } }
+        }
+        var showing = Showing(figure.facts.objects)
+        for layer in figure.facts.layers { let all = try await seen(layer); XCTAssertEqual(all, [true, true], "\(layer)") }
+        XCTAssertEqual(figure.drawn.parts, 1, "as one while both are there")
+        showing.toggle(0)
+        figure.show(showing)
+        for layer in figure.facts.layers { let one = try await seen(layer); XCTAssertEqual(one, [false, true], "\(layer)") }
+        XCTAssertEqual(figure.drawn.triangles, 2)
+        // Only what's showing is found, and only where it is.
+        let look = filled(.color)
+        XCTAssertNil(stage.object(at: SIMD2(-0.3, 0), in: look, showing))
+        XCTAssertEqual(stage.object(at: SIMD2(0.3, 0), in: look, showing), 1)
+        XCTAssertNil(stage.object(at: SIMD2(0, 0), in: look, showing))
+        XCTAssertNil(stage.object(at: SIMD2(0.3, 0), in: filled(.color, Side.back.orbit), showing), "it has no back")
+        // Fitted to the one, it's in the middle and fills the picture.
+        figure.fit = try XCTUnwrap(figure.fit(to: showing))
+        XCTAssertEqual(figure.fit.longest, 1, accuracy: 1e-6)
+        let close = Paint.pixels(try await stage.picture(filled(.clay), width: 64, height: 64))
+        XCTAssertGreaterThan(apart(close[5 * 64 + 5], backdrop), 6)
+        XCTAssertEqual(stage.object(at: SIMD2(-0.4, 0.4), in: look, showing), 1)
+        showing.everything()
+        figure.show(showing)
+        XCTAssertEqual(figure.drawn.triangles, 4)
+        // Picked out, an object lights up through what's in front of it, and only while it's asked to.
+        try await figure.pickOut { $0 == 1 }
+        var lit = filled(.clay); let before = Paint.pixels(try await stage.picture(lit, width: 64, height: 64))[32 * 64 + 32]
+        lit.glint = 1
+        let glowing = Paint.pixels(try await stage.picture(lit, width: 64, height: 64))[32 * 64 + 32], after = Paint.pixels(try await stage.picture(filled(.clay), width: 64, height: 64))[32 * 64 + 32]
+        XCTAssertGreaterThan(apart(glowing, before), 25)
+        XCTAssertLessThanOrEqual(apart(after, before), 1)
+    }
+
+    func testObjectsOfASample() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Desk", withExtension: "glb", subdirectory: "Models"))
+        let stage = try await opened(try Data(contentsOf: url)), figure = try XCTUnwrap(stage.figure), objects = figure.facts.objects
+        var showing = Showing(objects), tiles = [CGImage]()
+        func tile() async throws { let (half, center) = Framing(extent: figure.fit.extent, width: 420, height: 420).shot(.start); tiles.append(try await stage.picture(.init(halfHeight: half, center: center), width: 420, height: 420)) }
+        try await tile()
+        for name in ["Desk", "Lamp", "Shade", "Cup"] {
+            showing.only(try XCTUnwrap(objects.first { $0.name == name }).id)
+            figure.show(showing)
+            figure.fit = try XCTUnwrap(figure.fit(to: showing))
+            try await tile()
+        }
+        Paint.keep(Paint.sheet(tiles, columns: 5), "objects")
+    }
+
     func testCutoutsAndGlass() async throws {
         // The left half is clear. Its color is green, which must not show anywhere.
         let leaf = Paint.image(64, 64, opacity: true) { x, _ in x < 32 ? Pixel(0, 255, 0, 0) : Pixel(200, 0, 0, 255) }
@@ -163,7 +220,7 @@ import simd
         let url = try XCTUnwrap(Bundle.module.url(forResource: "BoomBox", withExtension: "glb", subdirectory: "Models"))
         let stage = try await opened(try Data(contentsOf: url)), figure = try XCTUnwrap(stage.figure)
         XCTAssertEqual(figure.facts.layers, Layer.allCases)
-        let framing = Framing(extent: figure.extent, width: 420, height: 420), (half, center) = framing.shot(.start)
+        let framing = Framing(extent: figure.fit.extent, width: 420, height: 420), (half, center) = framing.shot(.start)
         var tiles = [CGImage]()
         for layer in Layer.allCases { tiles.append(try await stage.picture(.init(layer: layer, halfHeight: half, center: center), width: 420, height: 420)) }
         Paint.keep(Paint.sheet(tiles, columns: 5), "layers")
@@ -188,13 +245,13 @@ import simd
         let data = try await Task.detached { try ModelData(file) }.value, read = seconds(start)
         let stage = try await Stage(), figure = try await Figure(data), made = seconds(start)
         stage.show(figure)
-        let framing = Framing(extent: figure.extent, width: 402, height: 874), (half, center) = framing.shot(.start)
+        let framing = Framing(extent: figure.fit.extent, width: 402, height: 874), (half, center) = framing.shot(.start)
         _ = try await stage.picture(.init(halfHeight: half, center: center), width: 1206, height: 2622)
         let shown = seconds(start)
         try await figure.addLayers()
         let all = seconds(start)
         watch.cancel()
-        let small = Framing(extent: figure.extent, width: 66, height: 74), strip = ContinuousClock.now
+        let small = Framing(extent: figure.fit.extent, width: 66, height: 74), strip = ContinuousClock.now
         var tiles = [CGImage]()
         for layer in figure.facts.layers { tiles.append(try await stage.picture(.init(layer: layer, halfHeight: small.halfHeight), width: 198, height: 222)) }
         print(String(format: "A %.0f MB file of %d triangles: read in %.2f s, ready in %.2f, on screen in %.2f, all layers in %.2f; main thread held at most %.0f ms; %d previews in %.0f ms",

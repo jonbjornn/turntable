@@ -18,6 +18,7 @@ private struct ModelList: View {
         NavigationStack {
             List {
                 Button("Boom box") { chosen = Bundle.main.url(forResource: "BoomBox", withExtension: "glb").map(Chosen.init) }
+                Button("Desk") { chosen = Bundle.main.url(forResource: "Desk", withExtension: "glb").map(Chosen.init) }
                 Button("Open a File") { picks = true }
             }
             .navigationTitle("Turntable")

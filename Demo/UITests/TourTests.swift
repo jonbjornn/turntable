@@ -74,4 +74,39 @@ import XCTest
         app.buttons["Close"].tap()
         XCTAssertTrue(app.buttons["Open a File"].waitForExistence(timeout: 5))
     }
+
+    func testObjects() {
+        app.launch()
+        app.buttons["Desk"].tap()
+        let list = app.buttons["Objects"]
+        XCTAssertTrue(list.waitForExistence(timeout: 90))
+        list.tap()
+        app.buttons["Inside Scene"].tap()
+        keep("20 objects")
+        app.buttons["Hide Desk"].tap()
+        XCTAssertTrue(app.buttons["Show Desk"].waitForExistence(timeout: 5))
+        keep("21 without the desk")
+        app.buttons["Hide Lamp"].press(forDuration: 0.8)
+        XCTAssertTrue(app.buttons["Show Cup"].waitForExistence(timeout: 5), "only the lamp is left")
+        keep("22 only the lamp")
+        app.buttons["Show All"].tap()
+        XCTAssertTrue(app.buttons["Hide Cup"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Show All"].exists)
+        // A tap on the model finds what's there, and opens the list down to it.
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["Hide Ball"].press(forDuration: 0.8)
+        Thread.sleep(forTimeInterval: 1)
+        app.otherElements["3D model"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)).tap()
+        XCTAssertTrue(app.buttons["Ball"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        keep("23 found by a tap")
+        app.buttons["Show All"].tap()
+        app.buttons["Close Objects"].tap()
+        app.buttons["Stats"].tap()
+        keep("24 stats")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        list.tap()
+        keep("25 beside the model")
+        XCUIDevice.shared.orientation = .portrait
+        app.buttons["Close"].tap()
+    }
 }

@@ -94,6 +94,27 @@ final class ModelDataTests: XCTestCase {
         XCTAssertEqual(cover.prefix(4).map(\.x), [0, 80, 160, 240])
     }
 
+    func testObjectsAreThoseInTheFile() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Desk", withExtension: "glb", subdirectory: "Models")), model = try ModelData(contentsOf: url)
+        XCTAssertEqual(model.facts.objects.map { String(repeating: "-", count: $0.depth) + $0.name },
+                       ["Scene", "-Desk", "--Legs", "---Leg 1", "---Leg 2", "---Leg 3", "---Leg 4", "-Lamp", "--Foot", "---Brass", "---Felt", "--Stem", "--Shade", "-Cup", "-Ball"])
+        XCTAssertEqual(model.facts.objects.reduce(0) { $0 + $1.triangles }, model.facts.triangles)
+        XCTAssertEqual(model.pieces.map(\.corners.count).reduce(0, +), model.facts.triangles * 3)
+        // The four legs are one material's, one after the other, and each knows its place.
+        let legs = model.pieces.filter { model.facts.objects[$0.object].name.hasPrefix("Leg ") }
+        XCTAssertEqual(Set(legs.map(\.surface)).count, 1)
+        XCTAssertEqual(legs.map { [$0.low.x < 0, $0.low.z < 0] }, [[true, false], [false, false], [false, true], [true, true]])
+    }
+
+    func testWrappersArentObjects() throws {
+        // As Sketchfab writes them: wrapped three times, the name on the last wrapper, and a light that draws nothing.
+        let nodes: [[String: Any]] = [["name": "Sketchfab_model", "children": [1]], ["name": "root", "children": [2]], ["name": "GLTF_SceneRootNode", "children": [3, 5, 6]],
+                                      ["name": "Lens_1", "children": [4]], ["name": "Object_4", "mesh": 0], ["name": "Sun"], ["name": "Body", "mesh": 1]]
+        let model = try ModelData(GLB(parts: [.square(material: nil), .square(material: nil)], nodes: nodes, roots: [0]).data())
+        XCTAssertEqual(model.facts.objects.map(\.name), ["GLTF_SceneRootNode", "Lens_1", "Body"])
+        XCTAssertEqual(model.facts.objects.map(\.inside), [nil, 0, 0])
+    }
+
     func testFilesThatArentModels() throws {
         func problem(_ data: Data) -> ModelError? { do { _ = try ModelData(data); return nil } catch { return error as? ModelError } }
         XCTAssertEqual(problem(Data()), .unreadable)

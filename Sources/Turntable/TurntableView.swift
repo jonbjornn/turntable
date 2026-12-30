@@ -4,8 +4,9 @@ import SwiftUI
 /// A 3D model that fills the screen, to turn with a finger and look at one layer at a time.
 ///
 /// One finger turns it, two move and zoom, and a double tap goes in on a spot or back to all of it. A strip of small
-/// pictures switches between layers: tap to stay on one, hold to only peek at it. The top left corner is free for a button
-/// of the app's own, such as one that closes the view.
+/// pictures switches between layers: tap to stay on one, hold to only peek at it. A model made of several objects has a list
+/// of them, to switch them off and on. The top left corner is free for a button of the app's own, such as one that closes
+/// the view.
 @available(iOS 18, *)
 public struct TurntableView<Leading: View>: View {
     private let url: URL
@@ -14,6 +15,9 @@ public struct TurntableView<Leading: View>: View {
 
     @State private var viewing = Viewing()
     @State private var showsFacts = false
+    @State private var listsObjects = false
+    @State private var showsMeasures = false
+    @State private var listEdge = CGFloat.zero
     @State private var notice: String?
     @State private var frame = CGRect.zero
     @State private var topEdge = CGFloat.zero
@@ -32,7 +36,8 @@ public struct TurntableView<Leading: View>: View {
     public var body: some View {
         ZStack {
             Color(.sRGB, white: viewing.backdrop.shade).ignoresSafeArea()
-            StageView(viewing: viewing, top: isLow ? 0 : max(0, topEdge - frame.minY), bottom: max(0, frame.maxY - (isLow ? stripEdge : bottomEdge)))
+            StageView(viewing: viewing, top: isLow ? 0 : max(0, topEdge - frame.minY), bottom: max(0, frame.maxY - (isListBelow ? listEdge : isLow ? stripEdge : bottomEdge)),
+                      trailing: isListBeside ? Self.listWidth + 8 : 0, finds: listsObjects)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
                 .ignoresSafeArea()
                 .accessibilityElement()
@@ -45,10 +50,22 @@ public struct TurntableView<Leading: View>: View {
             state
             VStack(spacing: 0) {
                 topBar.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topEdge = $0 }
+                if showsMeasures { Measures(viewing: viewing).padding(.horizontal, 16).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading) }
                 Spacer(minLength: 0)
                 dock.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomEdge = $0 }
+                    .opacity(isListBelow ? 0 : 1).allowsHitTesting(!isListBelow).accessibilityHidden(isListBelow)
+            }
+            .padding(.trailing, isListBeside ? Self.listWidth + 8 : 0)
+            if listsObjects {
+                ObjectList(viewing: viewing) { listsObjects = false }
+                    .frame(width: isListBeside ? Self.listWidth : nil, height: isListBeside ? nil : frame.height * 0.44)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { listEdge = $0 }
+                    .padding(isListBeside ? 8 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isListBeside ? .trailing : .bottom)
+                    .transition(.move(edge: isListBeside ? .trailing : .bottom).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.25), value: listsObjects)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .environment(\.colorScheme, viewing.backdrop == .light ? .light : .dark)
         .task(id: url) { await viewing.open(url, portrait: portrait) }
@@ -59,6 +76,11 @@ public struct TurntableView<Leading: View>: View {
 
     /// On a phone on its side, where everything but the strip goes into the corners and leaves the middle to the model.
     private var isLow: Bool { heightClass == .compact }
+
+    /// The list goes beside the model where there's room, and else in place of the strip.
+    private var isListBeside: Bool { listsObjects && frame.width > 700 }
+    private var isListBelow: Bool { listsObjects && frame.width <= 700 }
+    private static var listWidth: CGFloat { 320 }
 
     @ViewBuilder private var state: some View {
         switch viewing.phase {
@@ -77,15 +99,19 @@ public struct TurntableView<Leading: View>: View {
     // MARK: - Around the model
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             leading
             Spacer(minLength: 0)
+            if let facts = viewing.facts, facts.objects.count > 1 {
+                RoundButton("Objects", symbol: "list.bullet.indent", value: listsObjects ? "Shown" : "") { listsObjects.toggle() }
+            }
             if viewing.facts != nil {
                 RoundButton("Maps and numbers", symbol: "info") { showsFacts = true }
             }
             if viewing.phase == .open {
                 RoundButton("Light", symbol: "sun.max", value: viewing.light.name) { viewing.light = viewing.light.next; say(viewing.light.name) }
                 RoundButton("Backdrop", symbol: "circle.lefthalf.filled", value: viewing.backdrop.name) { viewing.backdrop = viewing.backdrop.next; say(viewing.backdrop.name) }
+                RoundButton("Stats", symbol: "gauge.with.dots.needle.50percent", value: showsMeasures ? "Shown" : "") { showsMeasures.toggle() }
             }
         }
         .frame(minHeight: 44)
@@ -223,7 +249,7 @@ private struct LayerTile: View {
 }
 
 @available(iOS 18, *)
-private struct RoundButton: View {
+struct RoundButton: View {
     let name: String, symbol: String, value: String, action: () -> Void
 
     init(_ name: String, symbol: String, value: String = "", action: @escaping () -> Void) {
@@ -307,7 +333,7 @@ private struct FactsSheet: View {
 }
 
 @available(iOS 18, *)
-private extension View {
+extension View {
     /// Liquid Glass from iOS 26, a frosted material before it.
     @ViewBuilder func glass(in shape: some Shape) -> some View {
         if #available(iOS 26, *) {

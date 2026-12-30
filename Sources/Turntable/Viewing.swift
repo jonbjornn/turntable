@@ -20,6 +20,11 @@ import Observation
     var peek: Layer? { didSet { changed() } }
     var light = Light.soft { didSet { changed(); refreshPreviews() } }
     var backdrop = Backdrop.gray { didSet { changed(); refreshPreviews() } }
+    private(set) var showing = Showing([])
+    /// The object that was last looked for.
+    private(set) var found: Int?
+    /// Keeps count of frames and time while someone wants to know.
+    @ObservationIgnored let meter = Meter()
 
     /// What's on the screen now.
     var shown: Layer { peek ?? layer }
@@ -31,7 +36,10 @@ import Observation
     @ObservationIgnored private var stage: Stage?
     @ObservationIgnored private var framing = Framing(extent: SIMD3(1, 1, 1), width: 1, height: 1)
     @ObservationIgnored private var size = SIMD2<Double>.zero
-    @ObservationIgnored private var covered = (top: 0.0, bottom: 0.0)
+    @ObservationIgnored private var covered = (top: 0.0, bottom: 0.0, trailing: 0.0)
+    /// On the way from filling the view with one thing to another, for this many seconds now.
+    @ObservationIgnored private var fitting: (from: Fit, to: Fit, elapsed: Double)?
+    @ObservationIgnored private var glint = 0.0
     @ObservationIgnored private var previewWork: Task<Void, Never>?
     /// Asks the view for another frame.
     @ObservationIgnored var wake: () -> Void = {}
@@ -58,6 +66,7 @@ import Observation
             wake()
             try await figure.addLayers()
             facts = figure.facts
+            showing = Showing(figure.facts.objects)
             maps = figure.thumbnails
             wake()
             refreshPreviews()
@@ -72,17 +81,17 @@ import Observation
 
     var device: (any MTLDevice)? { stage?.device }
 
-    func fit(width: Double, height: Double, top: Double, bottom: Double) {
-        guard width > 0, height > 0, SIMD2(width, height) != size || (top, bottom) != covered else { return }
+    func fit(width: Double, height: Double, top: Double, bottom: Double, trailing: Double) {
+        guard width > 0, height > 0, SIMD2(width, height) != size || (top, bottom, trailing) != covered else { return }
         size = SIMD2(width, height)
-        covered = (top, bottom)
+        covered = (top, bottom, trailing)
         frame()
         wake()
     }
 
     private func frame() {
         guard let figure = stage?.figure, size.x > 0 else { return }
-        framing = Framing(extent: figure.extent, width: size.x, height: size.y, top: covered.top, bottom: covered.bottom)
+        framing = Framing(extent: figure.fit.extent, width: size.x, height: size.y, top: covered.top, bottom: covered.bottom, trailing: covered.trailing)
     }
 
     /// Draws the next frame, `seconds` after the last. False when nothing is moving, so that no more are needed.
@@ -93,11 +102,82 @@ import Observation
             motion = moving ? going : nil
             if !moving { refreshPreviews() }
         }
+        if let (from, to, elapsed) = fitting, let figure = stage?.figure {
+            let now = elapsed + min(seconds, 0.05), part = min(1, now / Motion.travelTime)
+            figure.fit = part < 1 ? from.toward(to, 1 - pow(1 - part, 3)) : to
+            fitting = part < 1 ? (from, to, now) : nil
+            frame()
+            if part < 1 { moving = true } else if !moving { refreshPreviews() }
+        }
+        if glint > 0 { glint = max(0, glint - min(seconds, 0.05) / 1.1); moving = moving || glint > 0 }
         guard let stage else { return false }
-        let (half, center) = framing.shot(orbit)
-        let look = Stage.Look(layer: shown, light: light, backdrop: backdrop, orbit: orbit, halfHeight: half, center: center, pixels: texture.height)
-        do { try stage.draw(look, into: texture, scheduled: scheduled) } catch { return false }
+        var look = self.look
+        look.pixels = texture.height
+        do { try meter.frame { try stage.draw(look, into: texture, scheduled: scheduled, completed: $0) } } catch { return false }
         return moving
+    }
+
+    private var look: Stage.Look {
+        let (half, center) = framing.shot(orbit)
+        return .init(layer: shown, light: light, backdrop: backdrop, orbit: orbit, halfHeight: half, center: center, glint: 1 - pow(1 - glint, 2))
+    }
+
+    // MARK: - Objects
+
+    func toggle(_ id: Int) { var next = showing; next.toggle(id); show(next) }
+
+    /// Shows nothing but this object, and moves in on it.
+    func only(_ id: Int) { var next = showing; next.only(id); show(next); fill() }
+
+    func showEverything() { var next = showing; next.everything(); show(next); fill() }
+
+    private func show(_ next: Showing) {
+        showing = next
+        stage?.figure?.show(next)
+        changed()
+        refreshPreviews()
+    }
+
+    /// Whether what's showing fills the view as well as it can.
+    var isFilled: Bool { orbit.zoom < 1.05 && orbit.shift == .zero && fitting == nil && stage?.figure.map { $0.fit(to: showing) == $0.fit } ?? true }
+
+    /// Moves until what's showing fills the view, seen from the same side.
+    func fill() {
+        if let figure = stage?.figure, let next = figure.fit(to: showing), next != figure.fit {
+            if reducesMotion { figure.fit = next; frame() } else { fitting = (figure.fit, next, 0) }
+        }
+        go(to: Orbit(turn: orbit.turn, tilt: orbit.tilt))
+    }
+
+    /// Lights an object up for a moment, wherever it is.
+    func find(_ id: Int) {
+        found = id
+        guard let figure = stage?.figure else { return }
+        let showing = self.showing
+        Task {
+            guard (try? await figure.pickOut { showing.isInside($0, id) }) != nil, found == id else { return }
+            glint = 1
+            wake()
+        }
+    }
+
+    /// Finds the object at a point of the view.
+    func find(at point: SIMD2<Double>) {
+        guard size.y > 0, let id = stage?.object(at: SIMD2(point.x - size.x / 2, size.y / 2 - point.y) / size.y, in: look, showing) else { return }
+        find(id)
+    }
+
+    /// What there is to say about how it runs.
+    var measures: [(name: String, value: String)] {
+        guard let figure = stage?.figure else { return [] }
+        let memory = Meter.memory(), size = { (bytes: Int) in ModelFacts.fileSize(bytes) }
+        var lines = [("Frames", meter.rate.map { "\(Int($0.rounded())) a second" } ?? "At rest")]
+        if let (main, drawing) = meter.times { lines.append(("Per frame", String(format: "%.1f + %.1f ms", main, drawing))) }
+        lines.append(("Memory", memory.left > 0 ? "\(size(memory.used)) of \(size(memory.used + memory.left))" : size(memory.used)))
+        lines.append(("Maps", size(figure.mapBytes)))
+        lines.append(("Triangles", figure.drawn.triangles == figure.facts.triangles ? ModelFacts.count(figure.drawn.triangles) : "\(ModelFacts.count(figure.drawn.triangles)) of \(ModelFacts.count(figure.facts.triangles))"))
+        lines.append(("Parts", ModelFacts.count(figure.drawn.parts)))
+        return lines
     }
 
     private func changed() { wake() }
@@ -111,7 +191,7 @@ import Observation
         previewWork = Task {
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled, let stage, let facts else { return }
-            let small = Framing(extent: stage.figure?.extent ?? SIMD3(1, 1, 1), width: Self.previewSize.width, height: Self.previewSize.height)
+            let small = Framing(extent: stage.figure?.fit.extent ?? SIMD3(1, 1, 1), width: Self.previewSize.width, height: Self.previewSize.height)
             let (half, center) = small.preview(of: orbit, in: framing)
             for layer in facts.layers {
                 let look = Stage.Look(layer: layer, light: light, backdrop: backdrop, orbit: orbit, halfHeight: half, center: center)
@@ -139,7 +219,7 @@ import Observation
     func magnify(by factor: Double, around point: SIMD2<Double>) {
         guard size.y > 0 else { return }
         // From the middle of the space that the model is centered in.
-        orbit.magnify(by: factor, around: SIMD2(point.x - size.x / 2, size.y / 2 - point.y) / size.y - SIMD2(0, framing.lift))
+        orbit.magnify(by: factor, around: SIMD2(point.x - size.x / 2, size.y / 2 - point.y) / size.y - SIMD2(-framing.slide, framing.lift))
         wake()
     }
 

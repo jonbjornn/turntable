@@ -9,12 +9,15 @@ import UIKit
 @available(iOS 18, *)
 struct StageView: UIViewRepresentable {
     let viewing: Viewing
-    let top: Double, bottom: Double
+    let top: Double, bottom: Double, trailing: Double
+    /// Whether a tap looks for the object under it.
+    let finds: Bool
 
     func makeUIView(context: Context) -> Canvas { Canvas(viewing: viewing) }
 
     func updateUIView(_ canvas: Canvas, context: Context) {
-        canvas.covered = (top, bottom)
+        canvas.covered = (top, bottom, trailing)
+        canvas.once.isEnabled = finds
         viewing.reducesMotion = context.environment.accessibilityReduceMotion
         canvas.setNeedsLayout()
     }
@@ -24,7 +27,8 @@ struct StageView: UIViewRepresentable {
     @MainActor final class Canvas: UIView, UIGestureRecognizerDelegate {
         override class var layerClass: AnyClass { CAMetalLayer.self }
 
-        var covered = (top: 0.0, bottom: 0.0)
+        var covered = (top: 0.0, bottom: 0.0, trailing: 0.0)
+        let once = UITapGestureRecognizer()
         private let viewing: Viewing
         private var link: CADisplayLink?
         private var last = 0.0
@@ -67,7 +71,7 @@ struct StageView: UIViewRepresentable {
             let scale = window?.screen.nativeScale ?? traitCollection.displayScale
             metal.contentsScale = scale
             metal.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
-            viewing.fit(width: bounds.width, height: bounds.height, top: covered.top, bottom: covered.bottom)
+            viewing.fit(width: bounds.width, height: bounds.height, top: covered.top, bottom: covered.bottom, trailing: covered.trailing)
             wake()
         }
 
@@ -120,7 +124,9 @@ struct StageView: UIViewRepresentable {
             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
             let twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
             twice.numberOfTapsRequired = 2
-            for gesture in [turn, move, wheel, pinch, twice] {
+            once.addTarget(self, action: #selector(tapped))
+            once.require(toFail: twice)
+            for gesture in [turn, move, wheel, pinch, twice, once] {
                 gesture.delegate = self
                 addGestureRecognizer(gesture)
             }
@@ -168,11 +174,11 @@ struct StageView: UIViewRepresentable {
             if gesture.state == .ended || gesture.state == .cancelled { viewing.release() }
         }
 
-        /// Closer to what was tapped, or back to all of it.
+        @objc private func tapped(_ gesture: UITapGestureRecognizer) { viewing.find(at: point(gesture)) }
+
+        /// Closer to what was tapped, or back to all that's showing.
         @objc private func tappedTwice(_ gesture: UITapGestureRecognizer) {
-            guard viewing.orbit.zoom < 1.05, viewing.orbit.shift == .zero else {
-                return viewing.go(to: Orbit(turn: viewing.orbit.turn, tilt: viewing.orbit.tilt))
-            }
+            guard viewing.isFilled else { return viewing.fill() }
             let before = viewing.orbit
             viewing.magnify(by: 3, around: point(gesture))
             let after = viewing.orbit

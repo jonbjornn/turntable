@@ -2,6 +2,14 @@ import XCTest
 @testable import Turntable
 
 final class OrbitTests: XCTestCase {
+    func testAListBesideTheModelMovesItOver() {
+        let plain = Framing(extent: SIMD3(1, 0.5, 0.5), width: 1000, height: 800), beside = Framing(extent: SIMD3(1, 0.5, 0.5), width: 1000, height: 800, trailing: 300)
+        XCTAssertGreaterThan(beside.halfHeight, plain.halfHeight, "smaller, to fit what's left")
+        let (half, center) = beside.shot(Orbit())
+        XCTAssertEqual(center.x / (half * 2) * 800, -150, accuracy: 1e-9, "half of the list to the left")
+        XCTAssertEqual(plain.shot(Orbit()).center.x, 0)
+    }
+
     func testAFingerDraggedRightBringsTheRightSideOfTheScreenForward() {
         var orbit = Orbit()
         orbit.drag(SIMD2(100, 0))

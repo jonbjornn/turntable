@@ -20,16 +20,17 @@ private typealias PlatformColor = NSColor
 @MainActor final class Figure {
     let facts: ModelFacts
     let thumbnails: [Int: CGImage]
-    /// Holds the layers, centered and with their longest side 1.
+    /// Holds the layers, with what's fitted to the view in the middle and its longest side 1.
     let root = Entity()
-    /// Width, height and depth at that size.
-    let extent: SIMD3<Double>
+    var fit: Fit { didSet { place() } }
+    /// What's drawn now, and how much the maps take in memory.
+    private(set) var drawn = (triangles: 0, parts: 0), mapBytes = 0
     private(set) var layers: [Layer: Entity] = [:]
 
     private var data: ModelData
-    private let mesh: MeshResource
-    /// The mesh's painted part, which needs its own to carry the paint, and the rest.
-    private let painted: MeshResource?, unpainted: MeshResource?
+    private let shape: Shape
+    /// The painted part, which needs a shape of its own to carry the paint, and the rest.
+    private let painted: Shape?, unpainted: Shape?
     private let paintedMaterials: [Int], unpaintedMaterials: [Int]
     private var textures: [Int: TextureResource] = [:]
     private var white: TextureResource?, flat: TextureResource?
@@ -40,17 +41,17 @@ private typealias PlatformColor = NSColor
         self.data = data
         facts = data.facts
         thumbnails = data.thumbnails
-        let longest = max(data.facts.size.max(), .leastNormalMagnitude)
-        extent = SIMD3<Double>(data.facts.size / longest)
-        root.scale = SIMD3(repeating: 1 / longest)
-        root.position = -data.center / longest
+        let half = SIMD3<Double>(data.facts.size) / 2, middle = SIMD3<Double>(data.center)
+        fit = Fit(low: middle - half, high: middle + half)
 
-        let with = data.surfaces.filter { !$0.paint.isEmpty }, without = data.surfaces.filter { $0.paint.isEmpty }
-        paintedMaterials = with.map(\.material)
-        unpaintedMaterials = without.map(\.material)
-        mesh = try await Self.mesh(data.surfaces)
-        painted = with.isEmpty ? nil : try await Self.paintedMesh(with)
-        unpainted = with.isEmpty ? mesh : without.isEmpty ? nil : try await Self.mesh(without)
+        let all = Array(data.surfaces.indices), with = all.filter { !data.surfaces[$0].paint.isEmpty }, without = all.filter { data.surfaces[$0].paint.isEmpty }
+        paintedMaterials = with.map { data.surfaces[$0].material }
+        unpaintedMaterials = without.map { data.surfaces[$0].material }
+        shape = try await Shape(data, all)
+        painted = with.isEmpty ? nil : try await Shape(data, with, isPainted: true)
+        unpainted = with.isEmpty ? shape : without.isEmpty ? nil : try await Shape(data, without)
+        drawn = shape.show { _ in true }
+        place()
         try await add(.full, unpainted: { try await self.finished($0) }, painted: { try await self.paint($0, lit: true) })
     }
 
@@ -73,6 +74,49 @@ private typealias PlatformColor = NSColor
         data.unload()
     }
 
+    // MARK: - Objects
+
+    private func place() {
+        root.scale = SIMD3(repeating: Float(1 / fit.longest))
+        root.position = SIMD3<Float>(-fit.center / fit.longest)
+    }
+
+    func show(_ showing: Showing) {
+        drawn = shape.show(showing.has)
+        painted?.show(showing.has)
+        if unpainted !== shape { unpainted?.show(showing.has) }
+    }
+
+    /// What fits everything that's showing.
+    func fit(to showing: Showing) -> Fit? { shape.box(showing.has) }
+
+    /// The object under a line in the space the layers are placed in.
+    func object(from start: SIMD3<Double>, along way: SIMD3<Double>, _ showing: Showing) -> Int? {
+        shape.object(from: SIMD3<Float>(start * fit.longest + fit.center), along: SIMD3<Float>(way), showing.has)
+    }
+
+    private var glint: ModelEntity?
+
+    /// Lights an object up over everything that's in front of it, with what's inside it. `lightUp` then sets how much.
+    func pickOut(_ on: (Int) -> Bool) async throws {
+        guard let mesh = try await shape.copy(on) else { return }
+        var material = UnlitMaterial(color: PlatformColor(red: 1, green: 0.62, blue: 0.04, alpha: 1))
+        material.blending = .transparent(opacity: 0.7)
+        material.faceCulling = .none
+        material.readsDepth = false
+        glint?.removeFromParent()
+        let made = ModelEntity(mesh: mesh, materials: [material])
+        made.isEnabled = false
+        root.addChild(made)
+        glint = made
+    }
+
+    func lightUp(_ part: Double) {
+        guard let glint else { return }
+        if glint.isEnabled != (part > 0) { glint.isEnabled = part > 0 }
+        if part > 0 { glint.components.set(OpacityComponent(opacity: Float(part))) }
+    }
+
     // MARK: - Layers
 
     private func add(_ layer: Layer, _ made: Entity) {
@@ -83,13 +127,13 @@ private typealias PlatformColor = NSColor
     }
 
     private func add(_ layer: Layer, _ make: (ModelData.Material) throws -> any Material) rethrows {
-        add(layer, ModelEntity(mesh: mesh, materials: try data.surfaces.map { try make(data.materials[$0.material]) }))
+        add(layer, ModelEntity(mesh: shape.resource, materials: try data.surfaces.map { try make(data.materials[$0.material]) }))
     }
 
     private func add(_ layer: Layer, _ make: (ModelData.Material) async throws -> any Material) async throws {
         var materials = [any Material]()
         for surface in data.surfaces { materials.append(try await make(data.materials[surface.material])) }
-        add(layer, ModelEntity(mesh: mesh, materials: materials))
+        add(layer, ModelEntity(mesh: shape.resource, materials: materials))
     }
 
     private func add(_ layer: Layer, unpainted make: @escaping (ModelData.Material) async throws -> any Material,
@@ -99,7 +143,7 @@ private typealias PlatformColor = NSColor
             guard let mesh else { continue }
             var materials = [any Material]()
             for material in which { materials.append(try await make(data.materials[material])) }
-            both.addChild(ModelEntity(mesh: mesh, materials: materials))
+            both.addChild(ModelEntity(mesh: mesh.resource, materials: materials))
         }
         add(layer, both)
     }
@@ -108,12 +152,11 @@ private typealias PlatformColor = NSColor
         var under = UnlitMaterial(color: PlatformColor(white: 0.17, alpha: 1))
         under.faceCulling = .none
         let both = Entity()
-        both.addChild(ModelEntity(mesh: mesh, materials: data.surfaces.map { _ in under }))
+        both.addChild(ModelEntity(mesh: shape.resource, materials: data.surfaces.map { _ in under }))
         var drawn = try await Self.compiled(Graph.lines)
-        try drawn.setParameter(name: "lift", value: .float(facts.size.max() * 0.0008))
         drawn.triangleFillMode = .lines
         drawn.faceCulling = .none
-        let mesh = ModelEntity(mesh: mesh, materials: data.surfaces.map { _ in drawn })
+        let mesh = ModelEntity(mesh: shape.resource, materials: data.surfaces.map { _ in drawn })
         both.addChild(mesh)
         lines = [mesh]
         add(.wireframe, both)
@@ -127,7 +170,11 @@ private typealias PlatformColor = NSColor
         let mixed = under + (line - under) * max(0, min(1, strength))
         for entity in lines {
             guard var materials = entity.model?.materials as? [ShaderGraphMaterial] else { continue }
-            for i in materials.indices { try? materials[i].setParameter(name: "tint", value: .color(Self.light(mixed))) }
+            for i in materials.indices {
+                try? materials[i].setParameter(name: "tint", value: .color(Self.light(mixed)))
+                // Just clear of the surface, whatever part of the model fills the view.
+                try? materials[i].setParameter(name: "lift", value: .float(Float(fit.longest) * 0.0008))
+            }
             entity.model?.materials = materials
         }
     }
@@ -264,6 +311,8 @@ private typealias PlatformColor = NSColor
         // Uncompressed: compressing would save memory but change the colors.
         let made = try await TextureResource(image: picture.image, options: .init(semantic: semantic, compression: .none))
         textures[number] = made
+        // Four bytes a point, and a third more for the smaller copies.
+        mapBytes += picture.image.width * picture.image.height * 16 / 3
         return made
     }
 
@@ -338,58 +387,5 @@ private typealias PlatformColor = NSColor
     }
 
     // MARK: - Meshes
-
-    private nonisolated static func mesh(_ surfaces: [ModelData.Surface]) async throws -> MeshResource {
-        try await MeshResource(from: surfaces.enumerated().map { index, surface in
-            var made = MeshDescriptor(name: "Surface \(index)")
-            made.positions = MeshBuffers.Positions(surface.positions)
-            made.normals = MeshBuffers.Normals(surface.normals)
-            made.textureCoordinates = MeshBuffers.TextureCoordinates(surface.places)
-            if !surface.tangents.isEmpty {
-                made.tangents = MeshBuffers.Tangents(surface.tangents.map { SIMD3($0.x, $0.y, $0.z) })
-                made.bitangents = MeshBuffers.Tangents(zip(surface.normals, surface.tangents).map { simd_cross($0, SIMD3($1.x, $1.y, $1.z)) * $1.w })
-            }
-            made.primitives = .triangles(surface.triangles)
-            made.materials = .allFaces(UInt32(index))
-            return made
-        })
-    }
-
-    /// Descriptions of a mesh have no room for painted points, but a low-level mesh does.
-    private static func paintedMesh(_ surfaces: [ModelData.Surface]) async throws -> MeshResource {
-        struct Point { var position: SIMD3<Float>, normal: SIMD3<Float>, paint: SIMD4<Float>, place: SIMD2<Float> }
-        let (points, corners, parts) = await Task.detached {
-            var points = [Point](), corners = [UInt32](), parts = [LowLevelMesh.Part]()
-            // RealityKit's own colors are Display P3, and it takes these as they come.
-            let wide = simd_float3x3(SIMD3(0.8224620, 0.0331942, 0.0170826), SIMD3(0.1775380, 0.9668058, 0.0723974), SIMD3(0, 0, 0.9105199))
-            for (index, surface) in surfaces.enumerated() {
-                let first = UInt32(points.count), start = corners.count
-                var low = SIMD3<Float>(repeating: .infinity), high = -low
-                for i in surface.positions.indices {
-                    let paint = surface.paint[i], color = wide * SIMD3(paint.x, paint.y, paint.z)
-                    points.append(Point(position: surface.positions[i], normal: surface.normals[i], paint: SIMD4(color, paint.w), place: surface.places[i]))
-                    low = simd_min(low, surface.positions[i]); high = simd_max(high, surface.positions[i])
-                }
-                corners.append(contentsOf: surface.triangles.map { $0 + first })
-                parts.append(.init(indexOffset: start * 4, indexCount: surface.triangles.count, topology: .triangle, materialIndex: index,
-                                   bounds: BoundingBox(min: low, max: high)))
-            }
-            return (points, corners, parts)
-        }.value
-        let mesh = try LowLevelMesh(descriptor: .init(
-            vertexCapacity: points.count,
-            vertexAttributes: [
-                .init(semantic: .position, format: .float3, offset: MemoryLayout<Point>.offset(of: \.position)!),
-                .init(semantic: .normal, format: .float3, offset: MemoryLayout<Point>.offset(of: \.normal)!),
-                .init(semantic: .color, format: .float4, offset: MemoryLayout<Point>.offset(of: \.paint)!),
-                .init(semantic: .uv0, format: .float2, offset: MemoryLayout<Point>.offset(of: \.place)!),
-            ],
-            vertexLayouts: [.init(bufferIndex: 0, bufferStride: MemoryLayout<Point>.stride)],
-            indexCapacity: corners.count, indexType: .uint32))
-        points.withUnsafeBytes { from in mesh.replaceUnsafeMutableBytes(bufferIndex: 0) { $0.copyMemory(from: from) } }
-        corners.withUnsafeBytes { from in mesh.replaceUnsafeMutableIndices { $0.copyMemory(from: from) } }
-        mesh.parts.replaceAll(parts)
-        return try await MeshResource(from: mesh)
-    }
 }
 #endif

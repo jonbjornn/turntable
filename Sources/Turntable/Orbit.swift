@@ -126,25 +126,28 @@ struct Framing: Equatable, Sendable {
     var halfHeight: Double
     /// How far above the middle of the picture the model sits, in heights of the picture.
     var lift: Double
+    /// How far to the left of the middle, in the same measure.
+    var slide: Double
     /// Width over height.
     var aspect: Double
 
-    /// Fits a model of `extent` between controls that cover the top and the bottom, whatever way it's turned.
-    init(extent: SIMD3<Double>, width: Double, height: Double, top: Double = 0, bottom: Double = 0) {
+    /// Fits a model of `extent` between controls that cover the top, the bottom and the right, whatever way it's turned.
+    init(extent: SIMD3<Double>, width: Double, height: Double, top: Double = 0, bottom: Double = 0, trailing: Double = 0) {
         let height = max(1, height), width = max(1, width)
         aspect = width / height
-        let free = max(0.25, (height - top - bottom) / height)
+        let free = max(0.25, (height - top - bottom) / height), wide = max(0.25, (width - trailing) / width)
         // As wide as it gets while it turns. What's nearer than the middle looks a little larger.
         let across = (extent.x * extent.x + extent.z * extent.z).squareRoot(), near = across / 2 / Self.distance
-        halfHeight = max(extent.y * 0.52 / (1 - near / 2) / free, across * 0.505 / (1 - near * near).squareRoot() / aspect)
+        halfHeight = max(extent.y * 0.52 / (1 - near / 2) / free, across * 0.505 / (1 - near * near).squareRoot() / aspect / wide)
         lift = (bottom - top) / 2 / height
+        slide = trailing / 2 / height
     }
 
     /// What a camera at the origin, looking away from the viewer, needs to draw `orbit`: half of the height it sees at the
     /// model, and where the model's middle is.
     func shot(_ orbit: Orbit) -> (halfHeight: Double, center: SIMD2<Double>) {
         let half = halfHeight / orbit.zoom
-        return (half, SIMD2(orbit.shift.x, orbit.shift.y + lift) * (half * 2))
+        return (half, SIMD2(orbit.shift.x - slide, orbit.shift.y + lift) * (half * 2))
     }
 
     /// The same look in a smaller picture of its own shape: all of the model, and once it's zoomed in on, the spot that's

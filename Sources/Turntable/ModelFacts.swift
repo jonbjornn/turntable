@@ -44,6 +44,8 @@ public struct ModelFacts: Sendable, Equatable {
     /// Points as the file stores them. One on a seam counts twice, which is why there are more than you'd expect.
     public var points = 0
     public var materials = 0
+    /// What it's made of, as the tree in the file has it. One object is no list to speak of.
+    public var objects: [ModelObject] = []
     public var maps: [Map] = []
     /// Width, height and depth in the file's own units, which glTF calls meters.
     public var size = SIMD3<Float>.zero

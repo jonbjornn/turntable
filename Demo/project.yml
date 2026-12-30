@@ -20,6 +20,8 @@ targets:
       - Sources
       - path: ../Tests/TurntableTests/Models/BoomBox.glb
         buildPhase: resources
+      - path: ../Tests/TurntableTests/Models/Desk.glb
+        buildPhase: resources
     dependencies:
       - package: Turntable
     info:
