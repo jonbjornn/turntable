@@ -1,0 +1,46 @@
+name: Tests
+
+# The repository is public, so GitHub's own Macs run the tests for free.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Drawing, on a Mac
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      # The apps are built with this version.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      TURNTABLE_SHOTS_DIR: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && swift --version && system_profiler SPDisplaysDataType | sed -n '1,14p'
+      - name: Tests
+        run: swift test 2>&1 | tee test.log | grep -vE '^\[[0-9]+/[0-9]+\]' ; exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            shots
+            test.log
+          retention-days: 5
+          if-no-files-found: ignore
+  linux:
+    name: Without RealityKit, on Linux
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
