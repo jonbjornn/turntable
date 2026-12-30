@@ -68,10 +68,11 @@ import RealityKit
         table.position = SIMD3(Float(look.center.x), Float(look.center.y), Float(-Framing.distance))
         camera.camera.fieldOfViewInDegrees = Float(2 * atan(look.halfHeight / Framing.distance) * 180 / .pi)
 
-        let (lux, from) = look.light.lamp
-        lamp.light.intensity = lux
+        // Clay is for judging shape, which light from one side brings out and light from everywhere hides.
+        let (lux, from) = look.light.lamp, isClay = layer == .clay
+        lamp.light.intensity = isClay ? lux * 1.6 : lux
         lamp.look(at: .zero, from: from, relativeTo: nil)
-        renderer.lighting.intensityExponent = look.light.room
+        renderer.lighting.intensityExponent = isClay ? look.light.room - 1.2 : look.light.room
         renderer.cameraSettings.isToneMappingEnabled = layer.isLit
         renderer.cameraSettings.colorBackground = .color(CGColor(srgbRed: look.backdrop.shade, green: look.backdrop.shade, blue: look.backdrop.shade, alpha: 1))
 
