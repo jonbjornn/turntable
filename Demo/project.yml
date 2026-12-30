@@ -46,4 +46,6 @@ schemes:
         TurntableDemo: all
         TurntableDemoUITests: [test]
     test:
+      # On GitHub's Macs, launching the app with a debugger takes most of a minute, and now and then too long.
+      debugEnabled: false
       targets: [TurntableDemoUITests]
