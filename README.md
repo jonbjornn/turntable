@@ -43,7 +43,7 @@ To try it by itself, run `xcodegen` in `Demo` and open the project it makes. It 
 | File | What it does |
 |---|---|
 | `ModelData` | Reads the file with [GLTFKit2](https://github.com/warrenm/GLTFKit2) and lays it out as plain lists: every part in its place, rigged models in the pose they were saved in |
-| `Shape` | The mesh that all layers share. Its parts are the objects, so one is switched off by leaving its triangles out |
+| `ModelMesh` | The mesh that all layers share. Its parts are the objects, so one is switched off by leaving its triangles out |
 | `Figure` | Makes the textures and materials: a copy of the model for each layer, all drawing the same mesh |
 | `Graph` | The small shaders for the layers that show a map, written as the text of a shader graph |
 | `Stage` | The camera, the light and the model, drawn into any texture: the screen, a preview or a portrait |

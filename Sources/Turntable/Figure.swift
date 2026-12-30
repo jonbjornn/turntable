@@ -28,9 +28,9 @@ private typealias PlatformColor = NSColor
     private(set) var layers: [Layer: Entity] = [:]
 
     private var data: ModelData
-    private let shape: Shape
+    private let shape: ModelMesh
     /// The painted part, which needs a shape of its own to carry the paint, and the rest.
-    private let painted: Shape?, unpainted: Shape?
+    private let painted: ModelMesh?, unpainted: ModelMesh?
     private let paintedMaterials: [Int], unpaintedMaterials: [Int]
     private var textures: [Int: TextureResource] = [:]
     private var white: TextureResource?, flat: TextureResource?
@@ -47,9 +47,9 @@ private typealias PlatformColor = NSColor
         let all = Array(data.surfaces.indices), with = all.filter { !data.surfaces[$0].paint.isEmpty }, without = all.filter { data.surfaces[$0].paint.isEmpty }
         paintedMaterials = with.map { data.surfaces[$0].material }
         unpaintedMaterials = without.map { data.surfaces[$0].material }
-        shape = try await Shape(data, all)
-        painted = with.isEmpty ? nil : try await Shape(data, with, isPainted: true)
-        unpainted = with.isEmpty ? shape : without.isEmpty ? nil : try await Shape(data, without)
+        shape = try await ModelMesh(data, all)
+        painted = with.isEmpty ? nil : try await ModelMesh(data, with, isPainted: true)
+        unpainted = with.isEmpty ? shape : without.isEmpty ? nil : try await ModelMesh(data, without)
         drawn = shape.show { _ in true }
         place()
         try await add(.full, unpainted: { try await self.finished($0) }, painted: { try await self.paint($0, lit: true) })

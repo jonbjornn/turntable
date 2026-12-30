@@ -7,7 +7,7 @@ import simd
 /// A model's points and triangles, as every layer draws them. An object is switched off by leaving its triangles out, which
 /// loads nothing again and reaches all the layers at once.
 @available(iOS 18, macOS 15, *)
-@MainActor final class Shape {
+@MainActor final class ModelMesh {
     let resource: MeshResource
     private let mesh: LowLevelMesh
     private let runs: [Run]
