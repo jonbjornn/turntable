@@ -18,6 +18,8 @@ public struct TurntableView<Leading: View>: View {
     @State private var frame = CGRect.zero
     @State private var topEdge = CGFloat.zero
     @State private var bottomEdge = CGFloat.zero
+    @State private var stripEdge = CGFloat.zero
+    @Environment(\.verticalSizeClass) private var heightClass
 
     /// Shows the GLB file at `url`, which has to be on the device. `leading` goes in the top left corner. With `portrait`, it
     /// hands over a picture of the model, 600 by 800, once it's open: something to show for the model in a list.
@@ -30,7 +32,7 @@ public struct TurntableView<Leading: View>: View {
     public var body: some View {
         ZStack {
             Color(.sRGB, white: viewing.backdrop.shade).ignoresSafeArea()
-            StageView(viewing: viewing, top: max(0, topEdge - frame.minY), bottom: max(0, frame.maxY - bottomEdge))
+            StageView(viewing: viewing, top: isLow ? 0 : max(0, topEdge - frame.minY), bottom: max(0, frame.maxY - (isLow ? stripEdge : bottomEdge)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
                 .ignoresSafeArea()
                 .accessibilityElement()
@@ -54,6 +56,9 @@ public struct TurntableView<Leading: View>: View {
         .sensoryFeedback(.selection, trigger: viewing.layer)
         .sensoryFeedback(.impact(weight: .light), trigger: viewing.peek) { _, new in new != nil }
     }
+
+    /// On a phone on its side, where everything but the strip goes into the corners and leaves the middle to the model.
+    private var isLow: Bool { heightClass == .compact }
 
     @ViewBuilder private var state: some View {
         switch viewing.phase {
@@ -102,22 +107,35 @@ public struct TurntableView<Leading: View>: View {
     @ViewBuilder private var dock: some View {
         if let facts = viewing.facts {
             VStack(spacing: 10) {
-                if viewing.shown != .full {
-                    Text("\(Text(viewing.shown.name).fontWeight(.semibold))  \(viewing.shown.meaning)")
-                        .font(.footnote).foregroundStyle(.primary)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .glass(in: .capsule)
-                        .transition(.opacity)
+                if isLow {
+                    HStack { sides; Spacer(minLength: 12); caption }.padding(.horizontal, 16)
+                } else {
+                    caption
+                    sides
                 }
-                sides
                 ViewThatFits(in: .horizontal) {
                     strip(facts.layers)
-                    ScrollView(.horizontal) { strip(facts.layers) }.scrollIndicators(.hidden)
+                    // The chosen layer comes to the middle, also when it was chosen among the maps.
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal) { strip(facts.layers) }.scrollIndicators(.hidden)
+                            .onChange(of: viewing.layer) { _, layer in withAnimation(.easeOut(duration: 0.25)) { reader.scrollTo(layer.id, anchor: .center) } }
+                    }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { stripEdge = $0 }
             }
             .padding(.bottom, 6)
             .animation(.easeOut(duration: 0.15), value: viewing.shown)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder private var caption: some View {
+        if viewing.shown != .full {
+            Text("\(Text(viewing.shown.name).fontWeight(.semibold))  \(viewing.shown.meaning)")
+                .font(.footnote).foregroundStyle(.primary)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .glass(in: .capsule)
+                .transition(.opacity)
         }
     }
 

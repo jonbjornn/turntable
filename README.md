@@ -28,6 +28,8 @@ import Turntable
 }
 ```
 
+An iPhone draws at most 60 frames a second in an app that doesn't ask for more. For 120, set `CADisableMinimumFrameDurationOnPhone` to true in its `Info.plist`.
+
 The file has to be on the device. For a list that has no picture of a model yet, `TurntableView(url, leading: { … }, portrait: { image in … })` hands one over once the model is open.
 
 To try it by itself, run `xcodegen` in `Demo` and open the project it makes. It opens the sample model or any GLB file.

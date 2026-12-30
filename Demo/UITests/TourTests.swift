@@ -66,6 +66,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Triangles"].waitForExistence(timeout: 5))
         keep("11 maps and numbers")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Glow, '")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Glow"].wait(for: \.isHittable, toEqual: true, timeout: 5), "the strip goes along")
         keep("12 a map's own layer")
         XCUIDevice.shared.orientation = .landscapeLeft
         keep("13 landscape")

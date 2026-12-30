@@ -27,6 +27,7 @@ targets:
       properties:
         CFBundleDisplayName: Turntable
         UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

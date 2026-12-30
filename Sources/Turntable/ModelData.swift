@@ -394,13 +394,17 @@ private struct Reader {
         return pictures.count - 1
     }
 
-    /// Unpacks a picture right away. Left to itself, Core Graphics would wait until it's first drawn, on the main thread.
+    /// Unpacks a picture right away. Left to itself, Core Graphics would wait until it's first drawn, on the main thread. One
+    /// with opacity is left for `repainted`: unpacked right away on iOS, its colors come out darkened by it, and black where
+    /// it's clear.
     private static func unpack(_ image: GLTFImage) -> CGImage? {
         guard let view = image.bufferView, let data = view.buffer.data, view.offset >= 0, view.length > 0, view.offset + view.length <= data.count
         else { return image.newCGImage()?.takeRetainedValue() }
         let bytes = Data(data.dropFirst(view.offset).prefix(view.length))
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let how = about?[kCGImagePropertyHasAlpha] as? Bool == true ? [kCGImageSourceShouldCache: false] : [kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateImageAtIndex(source, 0, how as CFDictionary)
     }
 
     private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!

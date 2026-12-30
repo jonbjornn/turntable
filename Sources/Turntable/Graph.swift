@@ -97,6 +97,16 @@ struct Graph {
         return node("ND_ifgreater_float", "float", ["float value1": value, "float value2": "0.04045", "float in1": high, "float in2": low])
     }
 
+    /// An sRGB color in Display P3, which is how RealityKit counts. It converts maps and tints by itself, but takes what a
+    /// graph works out as it comes.
+    private mutating func wide(red: Wire, green: Wire, blue: Wire) -> Wire {
+        let color = node("ND_combine3_vector3", "float3", ["float in1": red, "float in2": green, "float in3": blue])
+        let r = node("ND_dotproduct_vector3", "float", ["float3 in1": color, "float3 in2": "(0.8224620, 0.1775380, 0)"])
+        let g = node("ND_dotproduct_vector3", "float", ["float3 in1": color, "float3 in2": "(0.0331942, 0.9668058, 0)"])
+        let b = node("ND_dotproduct_vector3", "float", ["float3 in1": color, "float3 in2": "(0.0170826, 0.0723974, 0.9105199)"])
+        return node("ND_combine3_color3", "color3f", ["float in1": r, "float in2": g, "float in3": b])
+    }
+
     /// A normal map's direction, from numbers between 0 and 1. In the file's green, up is up.
     private mutating func direction(_ texel: Wire, strength: Wire) -> (x: Wire, y: Wire, z: Wire) {
         func axis(_ graph: inout Graph, _ picked: String, _ strength: Wire?) -> Wire {
@@ -142,7 +152,7 @@ struct Graph {
             g.shown(g.node("ND_dotproduct_vector3", "float", ["float3 in1": value, "float3 in2": .fixed(axis)]))
         }
         let r = light("(1, 0, 0)"), gr = light("(0, 1, 0)"), b = light("(0, 0, 1)")
-        let color = g.node("ND_combine3_color3", "color3f", ["float in1": r, "float in2": gr, "float in3": b])
+        let color = g.wide(red: r, green: gr, blue: b)
         return g.flat(color)
     }
 
