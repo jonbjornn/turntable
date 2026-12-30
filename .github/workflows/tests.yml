@@ -27,11 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests
-        run: |
-          mkdir -p shots
-          xcodebuild test -scheme Turntable -destination "id=$(scripts/newest-iphone.sh)" -derivedDataPath build > test.log 2>&1 || status=$?
-          grep -E "error:|warning: .*swift|Test Case .*(passed|failed)|Executed|MB file" test.log | sort -u | head -90
-          exit ${status:-0}
+        run: mkdir -p shots && exec scripts/test.sh test.log -scheme Turntable
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,11 +51,7 @@ jobs:
           which xcodegen || brew install --quiet xcodegen
           cd Demo && xcodegen --quiet
       - name: Tour
-        run: |
-          mkdir -p shots
-          xcodebuild test -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo -destination "id=$(scripts/newest-iphone.sh)" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tour.log 2>&1 || status=$?
-          grep -E "error:|warning: .*swift|Test Case|Executed" tour.log | sort -u | head -80
-          exit ${status:-0}
+        run: mkdir -p shots && exec scripts/test.sh tour.log -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo CODE_SIGNING_ALLOWED=NO
       - uses: actions/upload-artifact@v4
         if: always()
         with:

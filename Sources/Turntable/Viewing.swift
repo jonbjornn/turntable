@@ -43,9 +43,12 @@ import Observation
     func open(_ url: URL, portrait: ((CGImage) -> Void)? = nil) async {
         phase = .opening
         do {
-            async let made = Stage()
+            // RealityKit's first renderer holds the main thread for 0.4 seconds on an M1, and everything after it for 70 ms at
+            // most. So it waits until the screen has slid in, while the file is read beside it.
+            let slidIn = Task { try? await Task.sleep(for: .milliseconds(reducesMotion ? 0 : 400)) }
             let data = try await Task.detached(priority: .userInitiated) { try ModelData(contentsOf: url) }.value
-            let stage = try await made, figure = try await Figure(data)
+            await slidIn.value
+            let stage = try await Stage(), figure = try await Figure(data)
             try Task.checkCancellation()
             stage.show(figure)
             self.stage = stage
