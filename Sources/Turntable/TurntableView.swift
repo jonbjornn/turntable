@@ -15,7 +15,8 @@ public struct TurntableView<Leading: View>: View {
     @State private var showsFacts = false
     @State private var notice: String?
     @State private var frame = CGRect.zero
-    @State private var topEdge = CGFloat.zero, bottomEdge = CGFloat.zero
+    @State private var topEdge = CGFloat.zero
+    @State private var bottomEdge = CGFloat.zero
 
     /// Shows the GLB file at `url`, which has to be on the device.
     public init(_ url: URL, @ViewBuilder leading: () -> Leading = { EmptyView() }) {

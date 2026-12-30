@@ -76,8 +76,8 @@ import RealityKit
         renderer.cameraSettings.colorBackground = .color(CGColor(srgbRed: look.backdrop.shade, green: look.backdrop.shade, blue: look.backdrop.shade, alpha: 1))
 
         let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
-        try renderer.updateAndRender(deltaTime: 0, cameraOutput: output, whenScheduled: scheduled.map { done in { _ in done() } },
-                                     onComplete: completed.map { done in { _ in done() } })
+        try renderer.updateAndRender(deltaTime: 0, cameraOutput: output, whenScheduled: scheduled.map { done in { @Sendable _ in done() } },
+                                     onComplete: completed.map { done in { @Sendable _ in done() } })
     }
 
     /// Lines a few pixels apart are drawn in full, and ones that would touch are mixed into the surface.
@@ -115,8 +115,10 @@ import RealityKit
         copy.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
                   to: buffer, destinationOffset: 0, destinationBytesPerRow: row, destinationBytesPerImage: size)
         copy.endEncoding()
-        commands.commit()
-        await commands.completed()
+        await withCheckedContinuation { done in
+            commands.addCompletedHandler { _ in done.resume() }
+            commands.commit()
+        }
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little)
         guard let provider = CGDataProvider(data: Data(bytes: buffer.contents(), count: size) as CFData),
               let image = CGImage(width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: Self.colorSpace,
