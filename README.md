@@ -64,7 +64,7 @@ The camera and the lights stand still and the model turns, so the light falls fr
 
 ## Tests
 
-`swift test` on a Mac draws models without a screen and checks the pixels. On Linux it runs what doesn't need RealityKit. After every push GitHub runs both, the drawing on an iPhone simulator, and goes through the demo app with a picture of each step. The pictures are kept with the run for five days.
+`swift test` on a Mac draws models without a screen and checks the pixels. On Linux it runs what doesn't need RealityKit. After every push GitHub runs both, the drawing on an iPhone simulator, goes through the demo app with a picture of each step, and archives it as it would ship. The pictures are kept with the run for five days.
 
 ## Thanks
 

@@ -62,6 +62,27 @@ jobs:
             tour.log
           retention-days: 5
           if-no-files-found: ignore
+  device:
+    name: As an app ships it, for an iPhone
+    # The tests above are debug builds for a simulator. This is the kind that goes on a phone, with the size it adds.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the demo's project
+        run: |
+          which xcodegen || brew install --quiet xcodegen
+          cd Demo && xcodegen --quiet
+      - name: Archive
+        run: |
+          xcodebuild archive -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath build -archivePath demo.xcarchive \
+            CODE_SIGNING_ALLOWED=NO > archive.log 2>&1 || { grep -E "error:|\*\*" archive.log | sort -u; exit 1; }
+          grep -E "warning: .*swift|\.swift:[0-9]+:[0-9]+: warning" archive.log | sort -u || true
+          cd demo.xcarchive/Products/Applications/TurntableDemo.app
+          ls -l TurntableDemo Frameworks/GLTFKit2.framework/GLTFKit2
   linux:
     name: Without RealityKit, on Linux
     runs-on: ubuntu-latest
