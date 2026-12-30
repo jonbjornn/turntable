@@ -2,7 +2,7 @@
 
 A 3D model on the whole screen of an iPhone or iPad, to turn with a finger and take apart layer by layer. It's written in SwiftUI on Apple's RealityKit, reads GLB files, and is a Swift package that an app can add.
 
-<!-- picture -->
+![Four iPhone screens with a boom box: its finished look, as gray clay, its normals from the back, and zoomed in on how its maps wrap around it](docs/viewer.webp)
 
 - **Ten layers:** the finished look, clay, color, normals, roughness, metallic, AO, glow, wireframe and UVs. One that a file doesn't have isn't shown.
 - **A strip of live previews**, drawn from the angle the model was left at. A tap switches to a layer, and holding one only peeks at it.
