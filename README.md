@@ -7,6 +7,8 @@ A 3D model on the whole screen of an iPhone or iPad, to turn with a finger and t
 - **Ten layers:** the finished look, clay, color, normals, roughness, metallic, AO, glow, wireframe and UVs. One that a file doesn't have isn't shown.
 - **A strip of live previews**, drawn from the angle the model was left at. A tap switches to a layer, and holding one only peeks at it.
 - **Four sides**, straight on: front, left, back and right, as on a character sheet. Left and right are the model's own.
+- **A list of objects**, for a model made of several: the tree in its file, with an eye to switch each one off. Holding an eye shows only that one, and a tap on the model finds what's there in the list.
+- **Stats**, behind a small button: frames per second, how long each takes, memory, and what's being drawn.
 - **Colors as they are in the file.** The Color layer has no light and no tone curve, and roughness and the like look as they do in a picture viewer. Tests compare what's drawn with the numbers in the file.
 - **Large models.** One with 700,000 triangles and a 4096 px map is read and prepared off the main thread.
 - **No power used** while the model stands still: it's drawn only when something changes.
@@ -41,11 +43,13 @@ To try it by itself, run `xcodegen` in `Demo` and open the project it makes. It 
 | File | What it does |
 |---|---|
 | `ModelData` | Reads the file with [GLTFKit2](https://github.com/warrenm/GLTFKit2) and lays it out as plain lists: every part in its place, rigged models in the pose they were saved in |
-| `Figure` | Makes the meshes, textures and materials: a copy of the model for each layer, all sharing one mesh |
+| `Shape` | The mesh that all layers share. Its parts are the objects, so one is switched off by leaving its triangles out |
+| `Figure` | Makes the textures and materials: a copy of the model for each layer, all drawing the same mesh |
 | `Graph` | The small shaders for the layers that show a map, written as the text of a shader graph |
 | `Stage` | The camera, the light and the model, drawn into any texture: the screen, a preview or a portrait |
 | `Orbit` | How far it's turned, how close it is, and how it moves by itself |
-| `Viewing`, `StageView`, `TurntableView` | What's chosen, the fingers, and everything around the model |
+| `Viewing`, `StageView`, `TurntableView`, `ObjectList` | What's chosen, the fingers, and everything around the model |
+| `Meter` | Counts frames and time while the stats are open |
 
 The camera and the lights stand still and the model turns, so the light falls from the same side of the picture whatever side is in front. Zooming narrows the lens instead of moving the camera, so it never ends up inside the model.
 
@@ -55,6 +59,7 @@ The camera and the lights stand still and the model turns, so the light falls fr
 - Maps and tints are converted to Display P3 for you. A color that a shader graph works out isn't: it's taken as P3 already.
 - An entity whose material had a texture keeps it when the next material has none. That's why every layer has a copy of its own.
 - `UnlitMaterial(applyPostProcessToneMap: false)` takes the camera's tone curve back out of its colors. With the camera's curve off as well, they're wrong; the two have to disagree.
+- `LowLevelMesh.parts.replaceAll` switches parts of a mesh off in 0.15 ms on an M1, for every entity that draws it. Unlike a `MeshDescriptor`, a low-level mesh gets no tangents made for it, which a normal map needs.
 - In a shader graph, `ND_RealityKitTexture2D` counts from the top of a map, while RealityKit's own materials count from the bottom.
 - A graph's normals come in world or object space. `view` isn't there.
 - `emissiveColor` adds its color to its map, where glTF multiplies them.

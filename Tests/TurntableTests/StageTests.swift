@@ -165,7 +165,7 @@ import simd
         XCTAssertNil(stage.object(at: SIMD2(-0.3, 0), in: look, showing))
         XCTAssertEqual(stage.object(at: SIMD2(0.3, 0), in: look, showing), 1)
         XCTAssertNil(stage.object(at: SIMD2(0, 0), in: look, showing))
-        XCTAssertNil(stage.object(at: SIMD2(0.3, 0), in: filled(.color, Side.back.orbit), showing), "it has no back")
+        XCTAssertNil(stage.object(at: SIMD2(-0.3, 0), in: filled(.color, Side.back.orbit), showing), "it has no back")
         // Fitted to the one, it's in the middle and fills the picture.
         figure.fit = try XCTUnwrap(figure.fit(to: showing))
         XCTAssertEqual(figure.fit.longest, 1, accuracy: 1e-6)
