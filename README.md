@@ -54,12 +54,14 @@ The camera and the lights stand still and the model turns, so the light falls fr
 - `UnlitMaterial(applyPostProcessToneMap: false)` takes the camera's tone curve back out of its colors. With the camera's curve off as well, they're wrong; the two have to disagree.
 - In a shader graph, `ND_RealityKitTexture2D` counts from the top of a map, while RealityKit's own materials count from the bottom.
 - A graph's normals come in world or object space. `view` isn't there.
+- `emissiveColor` adds its color to its map, where glTF multiplies them.
+- On a virtual Mac, such as GitHub's, a graph that reads a map draws nothing. A simulator on the same machine draws it.
 
 **Not yet:** playing animations, Draco compression and KTX2 textures.
 
 ## Tests
 
-`swift test` draws models without a screen and checks the pixels; it needs a Mac. On Linux it runs what doesn't need RealityKit. GitHub runs both after every push, and goes through the demo app on an iPhone simulator with a picture of each step. The pictures are kept with the run for five days.
+`swift test` on a Mac draws models without a screen and checks the pixels. On Linux it runs what doesn't need RealityKit. After every push GitHub runs both, the drawing on an iPhone simulator, and goes through the demo app with a picture of each step. The pictures are kept with the run for five days.
 
 ## Thanks
 

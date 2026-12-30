@@ -14,23 +14,28 @@ permissions:
   contents: read
 
 jobs:
-  mac:
-    name: Drawing, on a Mac
+  drawing:
+    name: Drawing, on an iPhone simulator
+    # Not on the Mac itself: GitHub's are virtual, and RealityKit draws nothing there for a shader graph that reads a map
+    # (macOS 27.0.1). In a simulator on the same machine it does. `swift test` on a real Mac runs all of these too.
     runs-on: xcode-27
     timeout-minutes: 25
     env:
-      # The apps are built with this version.
+      # The version that's released, and not the runner's default.
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-      TURNTABLE_SHOTS_DIR: ${{ github.workspace }}/shots
+      TEST_RUNNER_TURNTABLE_SHOTS_DIR: ${{ github.workspace }}/shots
     steps:
       - uses: actions/checkout@v4
-      - run: sw_vers && xcodebuild -version && swift --version
       - name: Tests
-        run: swift test 2>&1 | tee test.log | grep -vE '^\[[0-9]+/[0-9]+\]' ; exit "${PIPESTATUS[0]}"
+        run: |
+          mkdir -p shots
+          xcodebuild test -scheme Turntable -destination "id=$(scripts/newest-iphone.sh)" -derivedDataPath build > test.log 2>&1 || status=$?
+          grep -E "error:|warning: .*swift|Test Case .*(passed|failed)|Executed|MB file" test.log | sort -u | head -90
+          exit ${status:-0}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac
+          name: drawing
           path: |
             shots
             test.log
@@ -49,16 +54,11 @@ jobs:
         run: |
           which xcodegen || brew install --quiet xcodegen
           cd Demo && xcodegen --quiet
-          mkdir -p "$GITHUB_WORKSPACE/shots"
-          xcrun simctl list devices available | grep -E '^--|iPhone|iPad' | head -40
       - name: Tour
         run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          found=[(r.split('iOS-')[1].split('-'),d['name'],d['udid']) for r,ds in json.load(sys.stdin)['devices'].items() if 'iOS-' in r for d in ds if d['name'].startswith('iPhone') and d['name'].endswith(' Pro')]
-          print(max(found,key=lambda f:([int(n) for n in f[0]],f[1]))[2])")
-          xcodebuild test -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo -destination "id=$device" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tour.log 2>&1 || status=$?
-          grep -E "error:|warning: .*swift|Test Case|Executed|passed|failed" tour.log | sort -u | head -80
+          mkdir -p shots
+          xcodebuild test -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo -destination "id=$(scripts/newest-iphone.sh)" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tour.log 2>&1 || status=$?
+          grep -E "error:|warning: .*swift|Test Case|Executed" tour.log | sort -u | head -80
           exit ${status:-0}
       - uses: actions/upload-artifact@v4
         if: always()

@@ -127,8 +127,9 @@ public struct TurntableView<Leading: View>: View {
                 Button { viewing.go(to: side.orbit) } label: {
                     Text(side.name)
                         .font(.footnote.weight(viewing.side == side ? .semibold : .regular))
-                        .foregroundStyle(viewing.side == side ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        .padding(.horizontal, 13).frame(minHeight: 40)
+                        .padding(.horizontal, 13).frame(minHeight: 32)
+                        .background { if viewing.side == side { Capsule().fill(.primary.opacity(0.18)) } }
+                        .padding(.vertical, 4)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -136,8 +137,9 @@ public struct TurntableView<Leading: View>: View {
                 .accessibilityAddTraits(viewing.side == side ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 5)
+        .padding(.horizontal, 4)
         .glass(in: .capsule)
+        .animation(.easeOut(duration: 0.15), value: viewing.side)
     }
 
     private func strip(_ layers: [Layer]) -> some View {
@@ -264,15 +266,15 @@ private struct FactsSheet: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Color.gray.opacity(0.2).overlay { if let picture = viewing.maps[map.id] { Image(decorative: picture, scale: 1).resizable().scaledToFill() } }
-                    .frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 10))
-                Text(map.name).font(.caption.weight(.medium)).foregroundStyle(.primary).frame(width: 96, alignment: .leading).multilineTextAlignment(.leading)
-                Text("\(map.width) × \(map.height)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                    .frame(width: 78, height: 78).clipShape(.rect(cornerRadius: 10))
+                Text(map.name).font(.caption.weight(.medium)).foregroundStyle(.primary).frame(width: 78, alignment: .leading).multilineTextAlignment(.leading)
+                Text(verbatim: "\(map.width) × \(map.height)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
             }
         } primaryAction: {
             if let use = ModelFacts.Use.allCases.first(where: map.uses.contains) { show(use.layer) }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(map.name), \(map.width) by \(map.height)")
+        .accessibilityLabel(Text(verbatim: "\(map.name), \(map.width) by \(map.height)"))
         .accessibilityHint("Shows it on the model")
     }
 

@@ -168,7 +168,11 @@ private typealias PlatformColor = NSColor
         switch from.cover {
         case .opaque: break
         case .cutout: made.opacityThreshold = 0.5
-        case .blended: made.blending = .transparent(opacity: .init(scale: from.color.w, texture: try await texture(from.coverMap).map { Self.sampled($0, .red, repeats: from.repeats) }))
+        case .blended:
+            let cover = try await texture(from.coverMap).map { Self.sampled($0, .red, repeats: from.repeats) }
+            made.blending = .transparent(opacity: .init(scale: from.color.w, texture: cover))
+            // Where there's nothing, nothing reflects either.
+            made.specular = .init(scale: made.specular.scale * from.color.w, texture: cover)
         }
         return made
     }
