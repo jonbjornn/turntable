@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests
-        run: mkdir -p shots && exec scripts/test.sh test.log -scheme Turntable
+        run: mkdir -p shots && exec scripts/test.sh test.log -scheme turntable
       - uses: actions/upload-artifact@v4
         if: always()
         with:

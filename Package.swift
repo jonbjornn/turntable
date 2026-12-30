@@ -8,7 +8,8 @@ let packages: [Package.Dependency] = []
 let reader: [Target.Dependency] = []
 #else
 let packages: [Package.Dependency] = [
-    .package(url: "https://github.com/warrenm/GLTFKit2", exact: "0.5.17"),
+    // Version 0.5.17, by its commit: a tag can be moved, and this decides which binary ends up in an app.
+    .package(url: "https://github.com/warrenm/GLTFKit2", revision: "4edf3d10d5e82d4247702e99c5dc9d472387d293"),
 ]
 let reader: [Target.Dependency] = [.product(name: "GLTFKit2", package: "GLTFKit2")]
 #endif

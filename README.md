@@ -15,9 +15,7 @@ It needs iOS 18. The package builds from iOS 17, so an app can start there and o
 
 ## Use
 
-```swift
-.package(url: "https://github.com/jonbjornn/turntable", branch: "main")
-```
+Add `https://github.com/jonbjornn/turntable` to an app by one of its commits, so that a change reaches the app only when you take it.
 
 ```swift
 import Turntable
