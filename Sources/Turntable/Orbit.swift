@@ -50,8 +50,9 @@ public struct Orbit: Equatable, Sendable {
         var way = (end.turn - turn).truncatingRemainder(dividingBy: 360)
         if way > 180 { way -= 360 }
         if way < -180 { way += 360 }
-        return Orbit(turn: turn + way * part, tilt: tilt + (end.tilt - tilt) * part,
-                     zoom: zoom * pow(end.zoom / zoom, part), shift: shift + (end.shift - shift) * part)
+        // It moves as far as it has grown, so what's zoomed in on stays where it is on the way.
+        let size = zoom * pow(end.zoom / zoom, part), grown = abs(end.zoom - zoom) < 1e-6 ? part : (size - zoom) / (end.zoom - zoom)
+        return Orbit(turn: turn + way * part, tilt: tilt + (end.tilt - tilt) * part, zoom: size, shift: shift + (end.shift - shift) * grown)
     }
 }
 

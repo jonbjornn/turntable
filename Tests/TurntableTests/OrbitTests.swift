@@ -52,6 +52,15 @@ final class OrbitTests: XCTestCase {
         XCTAssertEqual(Double(frames) / 60, Motion.travelTime, accuracy: 0.05)
     }
 
+    func testZoomingInKeepsTheSpotStillOnTheWay() {
+        let start = Orbit(turn: 30), spot = SIMD2(0.2, 0.3)
+        var end = start; end.magnify(by: 3, around: spot)
+        for part in [0.1, 0.5, 0.9] {
+            let now = start.toward(end, part), at = spot * now.zoom + now.shift
+            XCTAssertEqual(at.x, spot.x, accuracy: 1e-9); XCTAssertEqual(at.y, spot.y, accuracy: 1e-9)
+        }
+    }
+
     func testCoastingIsTheSameAtAnyFrameRate() throws {
         func rest(_ rate: Double) throws -> Orbit {
             var orbit = Orbit(), motion = try XCTUnwrap(Motion.coast(SIMD2(900, 0))), frames = 0

@@ -75,6 +75,12 @@ struct ModelData: Sendable {
     private(set) var center = SIMD3<Float>.zero
     private(set) var facts = ModelFacts()
 
+    /// Lets go of everything that's in RealityKit's hands by now.
+    mutating func unload() {
+        surfaces = []
+        pictures = []
+    }
+
     init(contentsOf url: URL) throws {
         guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { throw ModelError.unreadable }
         try self.init(bytes, beside: url)
@@ -390,11 +396,10 @@ private struct Reader {
 
     /// Unpacks a picture right away. Left to itself, Core Graphics would wait until it's first drawn, on the main thread.
     private static func unpack(_ image: GLTFImage) -> CGImage? {
-        guard let view = image.bufferView, let data = view.buffer.data, view.offset >= 0, view.length > 0,
-              view.offset + view.length <= data.length
+        guard let view = image.bufferView, let data = view.buffer.data, view.offset >= 0, view.length > 0, view.offset + view.length <= data.count
         else { return image.newCGImage()?.takeRetainedValue() }
-        let bytes = data.subdata(with: NSRange(location: view.offset, length: view.length)) as CFData
-        guard let source = CGImageSourceCreateWithData(bytes, nil) else { return nil }
+        let bytes = Data(data.dropFirst(view.offset).prefix(view.length))
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
@@ -421,10 +426,9 @@ private struct Reader {
 
     /// The picture as eight-bit red, green, blue and opacity, with each point put through `change`.
     private static func repainted(_ image: CGImage, keepsOpacity: Bool = false, _ change: (inout SIMD4<UInt8>) -> Void) -> CGImage? {
-        guard var format = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: sRGB,
-                                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)),
-              let plain = image.colorSpace?.model == .rgb ? image.copy(colorSpace: sRGB) ?? image : image,
-              var buffer = try? vImage_Buffer(cgImage: plain, format: format) else { return nil }
+        let plain = image.colorSpace?.model == .rgb ? image.copy(colorSpace: sRGB) ?? image : image
+        guard var format = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: sRGB, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)),
+              let buffer = try? vImage_Buffer(cgImage: plain, format: format) else { return nil }
         defer { buffer.free() }
         for y in 0..<Int(buffer.height) {
             let row = (buffer.data + y * buffer.rowBytes).assumingMemoryBound(to: SIMD4<UInt8>.self)

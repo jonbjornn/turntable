@@ -36,6 +36,39 @@ jobs:
             test.log
           retention-days: 5
           if-no-files-found: ignore
+  tour:
+    name: The viewer, on an iPhone simulator
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      TEST_RUNNER_TURNTABLE_SHOTS_DIR: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the demo's project
+        run: |
+          which xcodegen || brew install --quiet xcodegen
+          cd Demo && xcodegen --quiet
+          mkdir -p "$GITHUB_WORKSPACE/shots"
+          xcrun simctl list devices available | grep -E '^--|iPhone|iPad' | head -40
+      - name: Tour
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          found=[(r.split('iOS-')[1].split('-'),d['name'],d['udid']) for r,ds in json.load(sys.stdin)['devices'].items() if 'iOS-' in r for d in ds if d['name'].startswith('iPhone') and d['name'].endswith(' Pro')]
+          print(max(found,key=lambda f:([int(n) for n in f[0]],f[1]))[2])")
+          xcodebuild test -project Demo/TurntableDemo.xcodeproj -scheme TurntableDemo -destination "id=$device" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > tour.log 2>&1 || status=$?
+          grep -E "error:|warning: .*swift|Test Case|Executed|passed|failed" tour.log | sort -u | head -80
+          exit ${status:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour
+          path: |
+            shots
+            tour.log
+          retention-days: 5
+          if-no-files-found: ignore
   linux:
     name: Without RealityKit, on Linux
     runs-on: ubuntu-latest

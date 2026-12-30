@@ -26,7 +26,7 @@ private typealias PlatformColor = NSColor
     let extent: SIMD3<Double>
     private(set) var layers: [Layer: Entity] = [:]
 
-    private let data: ModelData
+    private var data: ModelData
     private let mesh: MeshResource
     /// The mesh's painted part, which needs its own to carry the paint, and the rest.
     private let painted: MeshResource?, unpainted: MeshResource?
@@ -70,6 +70,7 @@ private typealias PlatformColor = NSColor
             case .uvs: try await addPlaces()
             }
         }
+        data.unload()
     }
 
     // MARK: - Layers
