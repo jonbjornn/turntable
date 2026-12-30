@@ -96,17 +96,19 @@ struct GLB {
         func word(_ n: Int) -> Data { withUnsafeBytes(of: UInt32(n).littleEndian) { Data($0) } }
         return Data("glTF".utf8) + word(2) + word(28 + head.count + body.count) + word(head.count) + Data("JSON".utf8) + head + word(body.count) + Data("BIN\0".utf8) + body
     }
+}
 
+extension GLB.Part {
     /// A flat square 1 wide that faces the viewer, with a map over all of it.
-    static func square(material: Int? = 0, paint: SIMD4<Float>? = nil) -> Part {
-        Part(positions: [SIMD3(-0.5, -0.5, 0), SIMD3(0.5, -0.5, 0), SIMD3(0.5, 0.5, 0), SIMD3(-0.5, 0.5, 0)], normals: Array(repeating: SIMD3(0, 0, 1), count: 4),
+    static func square(material: Int? = 0, paint: SIMD4<Float>? = nil) -> GLB.Part {
+        GLB.Part(positions: [SIMD3(-0.5, -0.5, 0), SIMD3(0.5, -0.5, 0), SIMD3(0.5, 0.5, 0), SIMD3(-0.5, 0.5, 0)], normals: Array(repeating: SIMD3(0, 0, 1), count: 4),
              places: [SIMD2(0, 1), SIMD2(1, 1), SIMD2(1, 0), SIMD2(0, 0)], paint: paint.map { Array(repeating: $0, count: 4) }, indices: [0, 1, 2, 0, 2, 3], material: material)
     }
 
     /// A ball with a dent for every wave, of about `triangles` triangles.
-    static func ball(triangles: Int, waves: Float = 0) -> Part {
+    static func ball(triangles: Int, waves: Float = 0) -> GLB.Part {
         let n = Int((Double(triangles) / 2).squareRoot()) + 1
-        var part = Part(positions: [], normals: [], places: [], indices: [], material: 0)
+        var part = GLB.Part(positions: [], normals: [], places: [], indices: [], material: 0)
         for y in 0..<n { for x in 0..<n {
             let u = Float(x) / Float(n - 1), v = Float(y) / Float(n - 1), a = u * 2 * .pi, b = v * .pi, r = 0.5 * (1 + 0.05 * sin(waves * a) * sin(waves * b))
             let out = SIMD3(sin(b) * sin(a), cos(b), sin(b) * cos(a))

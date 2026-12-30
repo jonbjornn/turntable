@@ -44,7 +44,7 @@ final class ModelDataTests: XCTestCase {
     }
 
     func testBonesHoldTheirPoints() throws {
-        var part = GLB.square(material: nil)
+        var part = GLB.Part.square(material: nil)
         // The two on the left hang on a bone that stays, the two on the right on one that has moved up since.
         part.joints = [SIMD4(0, 0, 0, 0), SIMD4(1, 0, 0, 0), SIMD4(1, 0, 0, 0), SIMD4(0, 0, 0, 0)]
         part.weights = Array(repeating: SIMD4(1, 0, 0, 0), count: 4)
@@ -57,7 +57,7 @@ final class ModelDataTests: XCTestCase {
 
     func testEveryWayToListTriangles() throws {
         func triangles(_ part: GLB.Part) throws -> [UInt32] { try ModelData(GLB(parts: [part]).data()).surfaces[0].triangles }
-        var part = GLB.square(material: nil)
+        var part = GLB.Part.square(material: nil)
         XCTAssertEqual(try triangles(part), [0, 1, 2, 0, 2, 3])
         part.shortIndices = true
         XCTAssertEqual(try triangles(part), [0, 1, 2, 0, 2, 3])
@@ -95,9 +95,9 @@ final class ModelDataTests: XCTestCase {
         XCTAssertEqual(problem(Data()), .unreadable)
         XCTAssertEqual(problem(Data("Not a model".utf8)), .unreadable)
         XCTAssertEqual(problem(GLB(parts: []).data()), .nothingToShow)
-        var points = GLB.square(material: nil); points.mode = 0
+        var points = GLB.Part.square(material: nil); points.mode = 0
         XCTAssertEqual(problem(GLB(parts: [points]).data()), .nothingToShow)
-        var broken = GLB.square(material: nil); broken.indices = [0, 1, 99]
+        var broken = GLB.Part.square(material: nil); broken.indices = [0, 1, 99]
         XCTAssertEqual(problem(GLB(parts: [broken]).data()), .nothingToShow, "a corner that isn't there")
         let whole = GLB(parts: [.square(material: nil)]).data()
         for length in [5, 30, whole.count / 2, whole.count - 20] { XCTAssertNotNil(problem(whole.prefix(length)), "cut off after \(length) bytes") }
