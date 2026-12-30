@@ -88,6 +88,7 @@ public struct TurntableView<Leading: View>: View {
                 RoundButton("Backdrop", symbol: "circle.lefthalf.filled", value: viewing.backdrop.name) { viewing.backdrop = viewing.backdrop.next; say(viewing.backdrop.name) }
             }
         }
+        .frame(minHeight: 44)
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .overlay(alignment: .bottom) {
@@ -104,29 +105,32 @@ public struct TurntableView<Leading: View>: View {
 
     private func say(_ words: String) { withAnimation(.easeOut(duration: 0.15)) { notice = words } }
 
-    @ViewBuilder private var dock: some View {
-        if let facts = viewing.facts {
-            VStack(spacing: 10) {
-                if isLow {
-                    HStack { sides; Spacer(minLength: 12); caption }.padding(.horizontal, 16)
-                } else {
-                    caption
-                    sides
-                }
-                ViewThatFits(in: .horizontal) {
-                    strip(facts.layers)
-                    // The chosen layer comes to the middle, also when it was chosen among the maps.
-                    ScrollViewReader { reader in
-                        ScrollView(.horizontal) { strip(facts.layers) }.scrollIndicators(.hidden)
-                            .onChange(of: viewing.layer) { _, layer in withAnimation(.easeOut(duration: 0.25)) { reader.scrollTo(layer.id, anchor: .center) } }
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { stripEdge = $0 }
+    /// It has its place from the start, though it only shows once the layers are there. So the model comes up where it stays.
+    private var dock: some View {
+        let isReady = viewing.facts != nil, layers = viewing.facts?.layers ?? [.full]
+        return VStack(spacing: 10) {
+            if isLow {
+                HStack { sides; Spacer(minLength: 12); caption }.padding(.horizontal, 16)
+            } else {
+                caption
+                sides
             }
-            .padding(.bottom, 6)
-            .animation(.easeOut(duration: 0.15), value: viewing.shown)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            ViewThatFits(in: .horizontal) {
+                strip(layers)
+                // The chosen layer comes to the middle, also when it was chosen among the maps.
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) { strip(layers) }.scrollIndicators(.hidden)
+                        .onChange(of: viewing.layer) { _, layer in withAnimation(.easeOut(duration: 0.25)) { reader.scrollTo(layer.id, anchor: .center) } }
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { stripEdge = $0 }
         }
+        .padding(.bottom, 6)
+        .animation(.easeOut(duration: 0.15), value: viewing.shown)
+        .opacity(isReady ? 1 : 0)
+        .animation(.easeOut(duration: 0.25), value: isReady)
+        .allowsHitTesting(isReady)
+        .accessibilityHidden(!isReady)
     }
 
     @ViewBuilder private var caption: some View {

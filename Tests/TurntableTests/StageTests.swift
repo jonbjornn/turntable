@@ -154,9 +154,9 @@ import simd
             }
         }
         // Without either, a file means its colors to be opaque.
-        let solid = try await opened(textured(leaf).data())
+        let solid = try await opened(textured(Paint.image(8, 8, opacity: true) { _, _ in Pixel(20, 200, 90, 100) }).data())
         let seen = Paint.pixels(try await solid.picture(filled(.color), width: 64, height: 64))[32 * 64 + 12]
-        XCTAssertLessThanOrEqual(apart(seen, Pixel(0, 255, 0, 255)), 4)
+        XCTAssertLessThanOrEqual(apart(seen, Pixel(20, 200, 90, 255)), 4)
     }
 
     func testEveryLayerOfASampleModel() async throws {
