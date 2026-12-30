@@ -134,10 +134,9 @@ struct Framing: Equatable, Sendable {
         let height = max(1, height), width = max(1, width)
         aspect = width / height
         let free = max(0.25, (height - top - bottom) / height)
-        let across = (extent.x * extent.x + extent.z * extent.z).squareRoot()
-        // What's nearer than the middle looks larger, so a deep model needs more room.
-        let near = Self.distance / max(1, Self.distance - across / 2)
-        halfHeight = max(extent.y * 0.53 * near / free, across * 0.53 * near / aspect)
+        // As wide as it gets while it turns. What's nearer than the middle looks a little larger.
+        let across = (extent.x * extent.x + extent.z * extent.z).squareRoot(), near = across / 2 / Self.distance
+        halfHeight = max(extent.y * 0.52 / (1 - near / 2) / free, across * 0.505 / (1 - near * near).squareRoot() / aspect)
         lift = (bottom - top) / 2 / height
     }
 

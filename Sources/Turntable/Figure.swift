@@ -158,7 +158,10 @@ private typealias PlatformColor = NSColor
         made.ambientOcclusion = .init(texture: try await texture(from.occlusionMap).map { Self.sampled($0, .red, repeats: from.repeats) })
         let brightest = from.glow.max()
         if brightest > 0 {
-            made.emissiveColor = .init(color: Self.tint(from.glow / brightest), texture: try await texture(from.glowMap).map { Self.sampled($0, repeats: from.repeats) })
+            // RealityKit adds a color to a map where glTF multiplies them, so with a map the color is black. A tint on the map
+            // is lost, but not how bright it is.
+            let map = try await texture(from.glowMap).map { Self.sampled($0, repeats: from.repeats) }
+            made.emissiveColor = .init(color: map == nil ? Self.tint(from.glow / brightest) : .black, texture: map)
             made.emissiveIntensity = brightest
         }
         made.faceCulling = from.isTwoSided ? .none : .back

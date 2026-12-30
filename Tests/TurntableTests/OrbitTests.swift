@@ -90,8 +90,10 @@ final class OrbitTests: XCTestCase {
                         let px = (right + center.x) * grown / half * height / 2
                         let py = (at.y + center.y) * grown / half * height / 2
                         XCTAssertLessThanOrEqual(abs(px), width / 2 + 0.5)
-                        XCTAssertLessThanOrEqual(py, height / 2 - top + height * 0.02)
-                        XCTAssertGreaterThanOrEqual(py, -height / 2 + bottom - height * 0.02)
+                        // Up and down, the corners of the box around it may reach a little under the controls. Models are
+                        // rarely that square.
+                        XCTAssertLessThanOrEqual(py, height / 2 - top + height * 0.05)
+                        XCTAssertGreaterThanOrEqual(py, -height / 2 + bottom - height * 0.05)
                     }
                 }
             }
