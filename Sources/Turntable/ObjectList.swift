@@ -33,6 +33,8 @@ struct ObjectList: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 8)
         .sensoryFeedback(.selection, trigger: viewing.showing)
+        // With everything inside one object, a list of that one says nothing.
+        .onAppear { if rows.count == 1 { open.insert(rows[0].id) } }
     }
 
     /// Those that aren't inside something closed.

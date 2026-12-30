@@ -81,7 +81,7 @@ import XCTest
         let list = app.buttons["Objects"]
         XCTAssertTrue(list.waitForExistence(timeout: 90))
         list.tap()
-        app.buttons["Inside Scene"].tap()
+        XCTAssertTrue(app.buttons["Hide Desk"].waitForExistence(timeout: 5), "what's inside the only object is listed right away")
         keep("20 objects")
         app.buttons["Hide Desk"].tap()
         XCTAssertTrue(app.buttons["Show Desk"].waitForExistence(timeout: 5))
