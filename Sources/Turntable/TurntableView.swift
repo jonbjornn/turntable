@@ -9,6 +9,7 @@ import SwiftUI
 @available(iOS 18, *)
 public struct TurntableView<Leading: View>: View {
     private let url: URL
+    private let portrait: ((CGImage) -> Void)?
     private let leading: Leading
 
     @State private var viewing = Viewing()
@@ -18,9 +19,11 @@ public struct TurntableView<Leading: View>: View {
     @State private var topEdge = CGFloat.zero
     @State private var bottomEdge = CGFloat.zero
 
-    /// Shows the GLB file at `url`, which has to be on the device.
-    public init(_ url: URL, @ViewBuilder leading: () -> Leading = { EmptyView() }) {
+    /// Shows the GLB file at `url`, which has to be on the device. With `portrait`, it hands over a picture of the model, 600
+    /// by 800, once it's open: something to show for the model in a list.
+    public init(_ url: URL, portrait: ((CGImage) -> Void)? = nil, @ViewBuilder leading: () -> Leading = { EmptyView() }) {
         self.url = url
+        self.portrait = portrait
         self.leading = leading()
     }
 
@@ -46,7 +49,7 @@ public struct TurntableView<Leading: View>: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .environment(\.colorScheme, viewing.backdrop == .light ? .light : .dark)
-        .task(id: url) { await viewing.open(url) }
+        .task(id: url) { await viewing.open(url, portrait: portrait) }
         .sheet(isPresented: $showsFacts) { FactsSheet(viewing: viewing) }
         .sensoryFeedback(.selection, trigger: viewing.layer)
         .sensoryFeedback(.impact(weight: .light), trigger: viewing.peek) { _, new in new != nil }

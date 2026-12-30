@@ -92,8 +92,8 @@ private typealias PlatformColor = NSColor
         add(layer, ModelEntity(mesh: mesh, materials: materials))
     }
 
-    private func add(_ layer: Layer, unpainted make: (ModelData.Material) async throws -> any Material,
-                     painted makePainted: (ModelData.Material) async throws -> any Material) async throws {
+    private func add(_ layer: Layer, unpainted make: @escaping (ModelData.Material) async throws -> any Material,
+                     painted makePainted: @escaping (ModelData.Material) async throws -> any Material) async throws {
         let both = Entity()
         for (mesh, which, make) in [(unpainted, unpaintedMaterials, make), (painted, paintedMaterials, makePainted)] {
             guard let mesh else { continue }

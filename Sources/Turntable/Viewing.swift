@@ -39,7 +39,8 @@ import Observation
 
     static let previewSize = (width: 64.0, height: 72.0)
 
-    func open(_ url: URL) async {
+    /// `portrait` gets a picture of the model once it's open, for whoever has none yet.
+    func open(_ url: URL, portrait: ((CGImage) -> Void)? = nil) async {
         phase = .opening
         do {
             async let made = Stage()
@@ -57,6 +58,7 @@ import Observation
             maps = figure.thumbnails
             wake()
             refreshPreviews()
+            if let portrait { portrait(try await stage.portrait(width: 600, height: 800)) }
         } catch is CancellationError {
         } catch {
             phase = .failed((error as? ModelError ?? .unreadable).localizedDescription)

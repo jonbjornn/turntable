@@ -174,9 +174,9 @@ import simd
         for side in Side.allCases { rooms.append(try await stage.picture(.init(orbit: side.orbit, halfHeight: half, center: center), width: 420, height: 420)) }
         for backdrop in [Backdrop.dark, .light] { rooms.append(try await stage.picture(.init(backdrop: backdrop, halfHeight: half, center: center), width: 420, height: 420)) }
         Paint.keep(Paint.sheet(rooms, columns: 6), "lights")
-        let thumbnail = try await ModelThumbnail.make(from: url, width: 300, height: 400)
-        XCTAssertEqual([thumbnail.width, thumbnail.height], [300, 400])
-        Paint.keep(thumbnail, "thumbnail")
+        let portrait = try await stage.portrait(width: 300, height: 400)
+        XCTAssertEqual([portrait.width, portrait.height], [300, 400])
+        Paint.keep(portrait, "portrait")
     }
 
     func testAModelOf700000Triangles() async throws {

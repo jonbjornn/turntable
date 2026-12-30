@@ -108,6 +108,12 @@ import RealityKit
         return try await read(canvas)
     }
 
+    /// The finished look from where a model is first shown, filling the picture: a stand-in for it in a grid or a list.
+    func portrait(width: Int, height: Int) async throws -> CGImage {
+        let framing = Framing(extent: figure?.extent ?? SIMD3(1, 1, 1), width: Double(width), height: Double(height)), (half, center) = framing.shot(.start)
+        return try await picture(.init(halfHeight: half, center: center), width: width, height: height)
+    }
+
     private func read(_ texture: any MTLTexture) async throws -> CGImage {
         let row = (texture.width * 4 + 255) / 256 * 256, size = row * texture.height
         guard let buffer = device.makeBuffer(length: size, options: .storageModeShared), let commands = queue.makeCommandBuffer(),
@@ -162,20 +168,6 @@ import RealityKit
         return CGImage(width: width, height: height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: width * 16, space: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: info), provider: CGDataProvider(data: light.withUnsafeBytes { Data($0) } as CFData)!, decode: nil,
                        shouldInterpolate: false, intent: .defaultIntent)!
-    }
-}
-
-/// A still of a model, for a tile or a list.
-@available(iOS 18, macOS 15, *)
-public enum ModelThumbnail {
-    /// Opens the model just for this, so it takes about as long as opening it in the viewer.
-    @MainActor public static func make(from url: URL, width: Int, height: Int, backdrop: Backdrop = .gray) async throws -> CGImage {
-        let data = try await Task.detached { try ModelData(contentsOf: url) }.value
-        let stage = try await Stage(), figure = try await Figure(data)
-        stage.show(figure)
-        let framing = Framing(extent: figure.extent, width: Double(width), height: Double(height))
-        let (half, center) = framing.shot(.start)
-        return try await stage.picture(.init(backdrop: backdrop, halfHeight: half, center: center), width: width, height: height)
     }
 }
 #endif
